@@ -1,0 +1,144 @@
+---
+title: shapemode
+description: Cut agent token costs by giving the model a schema of large tool results instead of the data.
+hero:
+  title: Give the model the shape of a large tool result, not the data.
+  tagline: shapemode sits between your tools and the model. A large JSON result is saved as a file and the model gets its schema. It writes a short script to get what it needs.
+  actions:
+    - text: Get started
+      link: /docs/quick-start/
+      icon: right-arrow
+    - text: See the benchmarks
+      link: /docs/benchmarks/
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkButton, Steps } from "@astrojs/starlight/components"
+import CostBySize from "../../components/CostBySize.astro"
+import CostChange from "../../components/CostChange.astro"
+
+## The problem
+
+<p class="sm-lede">
+  When an agent calls a tool, the whole result goes into the model's context. A search that returns 500 rows costs 500
+  rows of input tokens, even if the model only needed a count.
+</p>
+
+You pay for those rows again on every following turn.
+
+## How it works
+
+<Steps>
+
+1. **A tool returns.** If the result is small, the model gets it as usual.
+
+2. **A large JSON object or array is saved as a file.** The model gets a JSON schema of it, with the file's path.
+
+3. **A file is saved too.** For an image, a PDF or a CSV, the model gets its path, type and size in place of the bytes.
+
+4. **The model writes a short script** and calls the `run_script` tool.
+
+5. **The script runs in a sandbox.** It reads the file with `fs`, and only its output goes back to the model.
+
+</Steps>
+
+A script can read several results, so the model can join two of them in one call:
+
+```js
+const invoices = JSON.parse(await fs.readFile("tool-results/call_1", "utf8"))
+const customers = JSON.parse(await fs.readFile("tool-results/call_2", "utf8"))
+const french = new Set(customers.filter((c) => c.country === "FR").map((c) => c.id))
+return invoices.filter((invoice) => french.has(invoice.customerId)).length
+```
+
+## One line in your agent
+
+```bash
+pnpm add shapemode langchain @langchain/core
+```
+
+```ts {7}
+import { createAgent } from "langchain"
+import { shapeModeMiddleware } from "shapemode/langchain"
+
+const agent = createAgent({
+  model,
+  tools: [searchInvoices, listCustomers],
+  middleware: [shapeModeMiddleware()],
+})
+```
+
+Your tools stay as they are. The middleware looks at what they return and adds the `run_script` tool to the agent.
+
+This is the LangChain middleware. Adapters for the OpenAI and Anthropic SDKs are planned, and the core works with any framework today: [pick yours in the quick start](/docs/quick-start/).
+
+## Measured with a real agent
+
+The same LangChain agent answered the same questions twice, once as it is and once with the middleware, on two models. Every answer is checked against a value computed from the data.
+
+Without shapemode the cost of a question grows with the data. With shapemode it stays about the same:
+
+<CostBySize />
+
+The cases were chosen to show where shapemode loses as well as where it wins:
+
+<CostChange />
+
+<CardGrid>
+  <Card title="Where it wins" icon="approve-check">
+    - **From a few hundred rows up.** With 300 orders the cost drops by 73% to 86%, with 1,000 orders by 92% to 93%.
+    - **Long conversations**, even with prompt caching on: three questions in a row cost 84% to 86% less.
+    - **Quality on large data.** Without shapemode, Sonnet added 1,000 orders up wrong. Every answer with shapemode was right.
+  </Card>
+  <Card title="Where it loses" icon="warning">
+    - **Tools with small results.** The `run_script` description adds about 700 input tokens to every model call.
+    - **Data that has to be read whole.** To judge 80 reviews, the model reads every one anyway and pays for the detour.
+    - **Time on small questions.** A lookup is slower at every size, because of the extra model call.
+  </Card>
+</CardGrid>
+
+<LinkButton href="/docs/benchmarks/" variant="secondary" icon="right-arrow">
+  All the figures
+</LinkButton>
+
+## Scripts never run in your process
+
+Scripts are written by a model that has just read data you may not control, so a tool result can talk the model into writing a harmful one. Each script runs in QuickJS, a small JavaScript engine compiled to WebAssembly.
+
+<CardGrid>
+  <Card title="No process, no network" icon="padlock">
+    A script sees the JavaScript language, `console`, `fs`, `Buffer` and `jq`. Its `fs` only reaches two folders, kept
+    in memory by default: a script never touches your disk.
+  </Card>
+  <Card title="A new VM for every script" icon="random">
+    It is thrown away afterwards. Nothing is shared between two scripts, apart from the files.
+  </Card>
+  <Card title="A timeout that really stops" icon="clock">
+    After 30 seconds a script is stopped wherever it is, a `while (true) {}` included. A `try/catch` can't hold it back.
+  </Card>
+  <Card title="Tool results are read-only" icon="document">
+    A script can't change or delete what another script will read. What it wants to keep goes to `scratch`.
+  </Card>
+</CardGrid>
+
+If anything goes wrong inside shapemode, the model gets the original result. A tool call that succeeded never fails because of it.
+
+Read more in [Sandbox](/docs/sandbox/).
+
+## Tools you don't control
+
+Code mode and programmatic tool calling have the model write code against typed tool signatures. That works well when the API declares what it returns.
+
+Most tools don't. MCP servers and internal APIs often return undocumented JSON. shapemode reads the schema from the result that came back, so it works on tools you don't control.
+
+It also leaves your agent as it is: normal tool calling, plus one tool.
+
+## Status
+
+shapemode is early. It works end to end, and the API can still change. What it doesn't do yet is listed in [Limitations and roadmap](/docs/limitations/).
+
+It is open source, under the MIT license.
+
+<LinkButton href="/docs/quick-start/" icon="right-arrow">
+  Get started
+</LinkButton>

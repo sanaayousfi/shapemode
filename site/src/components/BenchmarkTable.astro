@@ -1,0 +1,51 @@
+---
+import { benchmark, type Measure, type ModelId } from "../data/benchmark"
+
+type Props = { model: ModelId }
+
+const { model } = Astro.props
+const rows = benchmark[model]
+
+function cell(measure: Measure): string {
+  return `${measure.without} → ${measure.with} (${measure.change})`
+}
+---
+
+<table>
+  <thead>
+    <tr>
+      <th>Case</th>
+      <th>Right, without</th>
+      <th>Right, with</th>
+      <th>Input tokens</th>
+      <th>Output tokens</th>
+      <th>Cost</th>
+      <th>Time</th>
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map((row) => (
+        <tr>
+          <td>{row.case}</td>
+          <td>{row.rightWithout}</td>
+          <td>{row.rightWith}</td>
+          <td class="figure">{cell(row.inputTokens)}</td>
+          <td class="figure">{cell(row.outputTokens)}</td>
+          <td class="figure">{cell(row.cost)}</td>
+          <td class="figure">{cell(row.time)}</td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>
+
+<style>
+  td:first-child {
+    min-width: 14rem;
+  }
+  .figure {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

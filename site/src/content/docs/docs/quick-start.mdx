@@ -1,0 +1,110 @@
+---
+title: Quick start
+description: Add shapemode to an agent, with the framework you use.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components"
+
+shapemode needs Node 20 or later. Pick your framework:
+
+<Tabs syncKey="framework">
+  <TabItem label="LangChain">
+
+    Install shapemode next to LangChain:
+
+    ```bash
+    pnpm add shapemode langchain @langchain/core
+    ```
+
+    Add the middleware to your agent:
+
+    ```ts {7}
+    import { createAgent } from "langchain"
+    import { shapeModeMiddleware } from "shapemode/langchain"
+
+    const agent = createAgent({
+      model,
+      tools: [searchInvoices, listCustomers],
+      middleware: [shapeModeMiddleware()],
+    })
+    ```
+
+    Your tools stay as they are. The middleware looks at what they return and adds the `run_script` tool to the agent.
+
+    `shapeModeMiddleware` takes the [options](/docs/options/), all optional:
+
+    ```ts
+    shapeModeMiddleware({
+      threshold: 10_000,
+      storeImages: false,
+    })
+    ```
+
+  </TabItem>
+  <TabItem label="OpenAI (coming soon)">
+
+    An adapter for the OpenAI SDK is on the [roadmap](/docs/limitations/#roadmap).
+
+    Until it ships, the core works with the OpenAI SDK: follow the **None** tab and call it from your own tool loop. Files in OpenAI's formats (`image_url`, `file`, and their Responses API forms) are already recognised.
+
+  </TabItem>
+  <TabItem label="Anthropic (coming soon)">
+
+    An adapter for the Anthropic SDK is on the [roadmap](/docs/limitations/#roadmap).
+
+    Until it ships, the core works with the Anthropic SDK: follow the **None** tab and call it from your own tool loop. Files in Anthropic's formats (`image` and `document` with a `source`) are already recognised.
+
+  </TabItem>
+  <TabItem label="None">
+
+    The core has no framework dependency:
+
+    ```bash
+    pnpm add shapemode
+    ```
+
+    Call it where your agent handles tool results, and give the model one more tool:
+
+    ```ts
+    import { ShapeMode } from "shapemode"
+
+    const shapeMode = new ShapeMode()
+
+    // After each tool call that returns text. The id names the file: a tool call id does well.
+    const outcome = await shapeMode.handleToolResult(id, toolResultText)
+    // outcome.content is what the model should receive.
+
+    // After each tool call that returns a file:
+    const stored = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "application/pdf" })
+    // When stored.stored is true, stored.content is what the model should receive in place of the file.
+
+    // Create a tool in your framework from shapeMode.runScriptToolDefinition
+    // (name, description, zod schema), and use this as its handler:
+    const output = await shapeMode.runScript({ code })
+    ```
+
+    Use one `ShapeMode` instance per agent: the three methods must share the same file system.
+
+    Every outcome is described in [Core API](/docs/core/).
+
+  </TabItem>
+</Tabs>
+
+## What happens next
+
+When a tool returns a large JSON result, the model gets its schema and a path such as `tool-results/call_1`. It then calls `run_script`:
+
+```js
+const invoices = JSON.parse(await fs.readFile("tool-results/call_1", "utf8"))
+return invoices.filter((invoice) => invoice.status === "open").length
+```
+
+Only the count goes back to the model.
+
+A small result reaches the model untouched. See [When a result is left alone](/docs/left-alone/).
+
+## Next
+
+- [Tool results and files](/docs/tool-results/): what is handled, text and files.
+- [Files](/docs/files/): what a script can read and write.
+- [Sandbox](/docs/sandbox/): how scripts are isolated from your process.

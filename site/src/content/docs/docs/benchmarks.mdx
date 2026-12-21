@@ -1,0 +1,65 @@
+---
+title: Benchmarks
+description: The same agent, with and without shapemode, on eleven cases and two models.
+---
+
+import BenchmarkTable from "../../../components/BenchmarkTable.astro"
+import CostBySize from "../../../components/CostBySize.astro"
+import CostChange from "../../../components/CostChange.astro"
+
+The same LangChain agent answered the same questions twice, once as it is and once with the middleware, on two models. Every answer is checked against a value computed from the data.
+
+The cases were chosen to show where shapemode loses as well as where it wins.
+
+<CostChange />
+
+Without shapemode the cost of a question grows with the data. With shapemode it stays about the same:
+
+<CostBySize />
+
+## The figures
+
+Each cell reads "without → with shapemode".
+
+### claude-opus-5-5
+
+<BenchmarkTable model="claude-opus-5-5" />
+
+### claude-sonnet-5-5
+
+<BenchmarkTable model="claude-sonnet-5-5" />
+
+## What the figures say
+
+### Where shapemode wins
+
+- **From a few hundred rows up.** With 300 orders the cost drops by 73% to 86%, with 1,000 orders by 92% to 93%, whatever the question.
+- **Filter, then judge.** To count the negative reviews of one product among 400, the agent filters with a script and reads only the 44 that are left: 75% to 76% cheaper.
+- **Long conversations, even with prompt caching on.** Three questions in a row cost 84% to 86% less.
+- **Data that is not uniform.** Statuses spelled three ways and totals in two formats did not cause a wrong answer.
+- **Quality on large data.** Without shapemode, Sonnet added 1,000 orders up wrong. Every answer with shapemode was right.
+
+### Where shapemode loses
+
+- **Just above a threshold of 2,000.** With 30 orders (about 4,000 tokens) it costs 13% to 62% more and takes longer: the extra model calls cost more than the data they avoid.
+- **Tools with small results.** The `run_script` description adds about 700 input tokens to every model call. An agent whose results are all small pays 68% to 90% more per question, for nothing.
+- **Data that has to be read whole.** To count the negative reviews among 80, the model reads every review anyway and pays for the detour: 10% to 61% more.
+- **Time on small questions.** A lookup is slower with shapemode at every size, because of the extra model call.
+
+### Output tokens
+
+Output tokens include the model's thinking. They go down when the question needs computing (the model writes a short script instead of reasoning through the rows) and up when it only needs reading one value, where a script and a tool call cost more than the answer.
+
+## The threshold
+
+The default threshold was 2,000 tokens when these figures were measured, and the benchmark still uses that value. It is 5,000 now, because of the 30-order case: results of that size are left alone by default.
+
+The threshold counts estimated tokens (characters divided by 3), which is about half the real count for JSON like this, so 5,000 is close to 7,500 real tokens.
+
+## Limits of these figures
+
+- One run per case, so times are indicative.
+- The data is generated.
+- Cost is what each model call reported, at list prices.
+
+To get these figures yourself, see [Development](/docs/development/#benchmark).

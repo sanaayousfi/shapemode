@@ -1,0 +1,212 @@
+---
+import { benchmark, dollars } from "../data/benchmark"
+
+/**
+ * The cases that ask the same question on more and more rows: "Add a column up, N orders".
+ */
+const points = benchmark["claude-opus-5-5"].flatMap((row) => {
+  const match = /^Add a column up, ([\d,]+) orders$/.exec(row.case)
+  if (!match?.[1]) return []
+  return [
+    {
+      orders: Number(match[1].replace(",", "")),
+      label: match[1],
+      without: dollars(row.cost.without),
+      with: dollars(row.cost.with),
+      withoutText: row.cost.without,
+      withText: row.cost.with,
+    },
+  ]
+})
+
+const maxOrders = Math.max(...points.map((point) => point.orders))
+const maxCost = 0.7
+const ticks = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+
+/** Where a number of orders is on the plot, in percent of its width. */
+const x = (orders: number): number => 3 + (orders / maxOrders) * 92
+/** Where a cost is on the plot, in percent of its height, from the bottom. */
+const y = (cost: number): number => (cost / maxCost) * 100
+
+const path = (key: "without" | "with"): string =>
+  points.map((point) => `${x(point.orders).toFixed(2)},${(100 - y(point[key])).toFixed(2)}`).join(" ")
+
+const first = points[0]
+const last = points[points.length - 1]
+const cents = (cost: number): string => `$${cost.toFixed(2)}`
+const summary =
+  first && last
+    ? `Without shapemode the cost grows from ${cents(first.without)} at ${first.label} orders to ${cents(last.without)} at ${last.label}. With shapemode it stays at about ${cents(last.with)}.`
+    : ""
+---
+
+<figure class="sm-chart not-content">
+  <figcaption>
+    <strong>Cost of one question by data size</strong>
+    <span>"Add a column up" on Opus 5.5. One run per size.</span>
+  </figcaption>
+
+  <div class="plot" role="img" aria-label={summary}>
+    {
+      ticks.map((tick) => (
+        <div class:list={["grid", { base: tick === 0 }]} style={`bottom:${y(tick)}%`}>
+          <span>{cents(tick)}</span>
+        </div>
+      ))
+    }
+
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <polyline class="line without" points={path("without")}></polyline>
+      <polyline class="line with" points={path("with")}></polyline>
+    </svg>
+
+    {
+      points.map((point) => (
+        <>
+          <span
+            class="mark without"
+            tabindex="0"
+            style={`left:${x(point.orders)}%;bottom:${y(point.without)}%`}
+          >
+            <span class="sm-tip">
+              {point.label} orders, without shapemode: {point.withoutText}
+            </span>
+          </span>
+          <span class="mark with" tabindex="0" style={`left:${x(point.orders)}%;bottom:${y(point.with)}%`}>
+            <span class="sm-tip">
+              {point.label} orders, with shapemode: {point.withText}
+            </span>
+          </span>
+        </>
+      ))
+    }
+
+    {
+      last && (
+        <>
+          <span class="name" style={`right:${100 - x(last.orders)}%;bottom:calc(${y(last.without)}% + 12px)`}>
+            Without shapemode <b>{cents(last.without)}</b>
+          </span>
+          <span class="name" style={`right:${100 - x(last.orders)}%;bottom:calc(${y(last.with)}% + 12px)`}>
+            With shapemode <b>{cents(last.with)}</b>
+          </span>
+        </>
+      )
+    }
+
+    {
+      points.map((point) => (
+        <span class="tick" style={`left:${x(point.orders)}%`}>
+          {point.label}
+        </span>
+      ))
+    }
+  </div>
+
+  <p class="axis sm-muted">Orders returned by the tool</p>
+</figure>
+
+<style>
+  .plot {
+    position: relative;
+    height: 17rem;
+    margin: 1.5rem 0.5rem 2rem 3.25rem;
+  }
+
+  .grid {
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1px solid var(--sl-color-hairline-light);
+  }
+
+  .grid.base {
+    border-top-color: var(--sl-color-gray-4);
+  }
+
+  .grid span {
+    position: absolute;
+    right: calc(100% + 0.5rem);
+    top: -0.7em;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .line {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .line.without {
+    stroke: var(--sm-without);
+  }
+
+  .line.with {
+    stroke: var(--sm-with);
+  }
+
+  /* A mark is centered on its point. The square and the circle tell the two series apart without color. */
+  .mark {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--sm-surface);
+    box-sizing: content-box;
+    transform: translate(-50%, 50%);
+    cursor: default;
+  }
+
+  .mark.without {
+    border-radius: 50%;
+    background: var(--sm-without);
+  }
+
+  .mark.with {
+    border-radius: 2px;
+    background: var(--sm-with);
+  }
+
+  .mark:focus-visible {
+    outline: 2px solid var(--sl-color-white);
+    outline-offset: 1px;
+  }
+
+  .name {
+    position: absolute;
+    color: var(--sl-color-gray-2);
+    white-space: nowrap;
+  }
+
+  .name b {
+    margin-inline-start: 0.35rem;
+    color: var(--sl-color-white);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tick {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    transform: translateX(-50%);
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .axis {
+    margin: 0 0.5rem 0 3.25rem;
+    text-align: center;
+    font-size: var(--sl-text-xs);
+  }
+</style>

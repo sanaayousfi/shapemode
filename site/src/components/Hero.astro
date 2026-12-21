@@ -1,0 +1,149 @@
+---
+import { Code, LinkButton, TabItem, Tabs } from "@astrojs/starlight/components"
+
+/**
+ * The hero of the landing page: what the page says on the left, and on the right the three things
+ * shapemode is about, as tabs: what a tool returned, what the model receives, and the script it answers with.
+ * The words come from the `hero` of the page, as with Starlight's own hero.
+ */
+const { data } = Astro.locals.starlightRoute.entry
+const { title = data.title, tagline, actions = [] } = data.hero ?? {}
+
+const statuses = ["open", "paid", "paid", "open", "void", "paid"]
+
+/** The first rows of what the tool returned. There are 500 of them. */
+const rows = Array.from({ length: 12 }, (_, index) => {
+  const id = `inv_${String(index + 1).padStart(3, "0")}`
+  const status = statuses[index % statuses.length]
+  const amount = 1240 + ((index * 733) % 9000)
+  return `  { "id": "${id}", "status": "${status}", "amount": ${amount} },`
+})
+const result = `[\n${rows.join("\n")}`
+
+const shape = `{
+  "schema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "status": { "type": "string" },
+        "amount": { "type": "integer" }
+      }
+    }
+  },
+  "path": "tool-results/call_1",
+  "hint": "The response was large…"
+}`
+
+const script = `const invoices = JSON.parse(
+  await fs.readFile("tool-results/call_1", "utf8"),
+)
+
+return invoices.filter(
+  (invoice) => invoice.status === "open",
+).length`
+---
+
+<div class="sm-hero-frame not-content">
+<div class="sm-hero">
+  <div class="copy">
+    <h1 id="_top" data-page-title>{title}</h1>
+    {tagline && <p>{tagline}</p>}
+    {
+      actions.length > 0 && (
+        <div class="actions">
+          {actions.map((action) => (
+            <LinkButton href={action.link} variant={action.variant} icon={action.icon?.name}>
+              {action.text}
+            </LinkButton>
+          ))}
+        </div>
+      )
+    }
+  </div>
+
+  <div class="sample">
+    <Tabs>
+      <TabItem label="Tool returns">
+        <Code code={result} lang="json" frame="none" />
+        <p class="note">500 invoices, 23,000 characters. Saved as a file.</p>
+      </TabItem>
+      <TabItem label="Model receives">
+        <Code code={shape} lang="json" frame="none" />
+        <p class="note">Their shape, in about 500 characters.</p>
+      </TabItem>
+      <TabItem label="Model writes">
+        <Code code={script} lang="js" frame="none" />
+        <p class="note">It runs in a sandbox. Only the count goes back to the model.</p>
+      </TabItem>
+    </Tabs>
+  </div>
+</div>
+</div>
+
+<style>
+  /* The card is laid out from its own width, since the page it is on has a sidebar. */
+  .sm-hero-frame {
+    container-type: inline-size;
+  }
+
+  .sm-hero {
+    display: grid;
+    gap: 2rem;
+    padding: 1.75rem;
+    border-radius: 1.5rem;
+    background: var(--sm-surface);
+  }
+
+  .sm-hero :global(.expressive-code) {
+    --ec-codeFontSize: 0.72rem;
+    --ec-codePaddingInline: 0.75rem;
+  }
+
+  @container (min-width: 46rem) {
+    .sm-hero {
+      grid-template-columns: minmax(0, 0.58fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 1.5rem;
+      padding: 2.25rem;
+    }
+  }
+
+  h1 {
+    color: var(--sl-color-white);
+    font-size: clamp(1.625rem, 1.2rem + 1.2vw, 2rem);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .copy p {
+    margin-top: 1rem;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-base);
+    line-height: 1.6;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    margin-top: 1.75rem;
+  }
+
+  /* The panels have the same height, so the card doesn't move when a tab is picked. */
+  .sample {
+    min-width: 0;
+    min-height: 24.5rem;
+  }
+
+  .note {
+    margin-top: 0.75rem;
+    padding-inline: 0.25rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+</style>

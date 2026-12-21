@@ -1,0 +1,578 @@
+{
+  "claude-opus-5-5": [
+    {
+      "case": "Look one order up, 30 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "4,797",
+        "with": "4,781",
+        "change": "-0%"
+      },
+      "outputTokens": {
+        "without": "199",
+        "with": "374",
+        "change": "+88%"
+      },
+      "cost": {
+        "without": "$0.0232",
+        "with": "$0.0266",
+        "change": "+15%"
+      },
+      "time": {
+        "without": "2.9 s",
+        "with": "4.9 s",
+        "change": "+66%"
+      },
+      "costChangePercent": 15
+    },
+    {
+      "case": "Add a column up, 30 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "4,831",
+        "with": "8,263",
+        "change": "+71%"
+      },
+      "outputTokens": {
+        "without": "562",
+        "with": "818",
+        "change": "+46%"
+      },
+      "cost": {
+        "without": "$0.0306",
+        "with": "$0.0494",
+        "change": "+62%"
+      },
+      "time": {
+        "without": "5.8 s",
+        "with": "8.7 s",
+        "change": "+51%"
+      },
+      "costChangePercent": 62
+    },
+    {
+      "case": "Look one order up, 300 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,229",
+        "with": "4,767",
+        "change": "-88%"
+      },
+      "outputTokens": {
+        "without": "179",
+        "with": "362",
+        "change": "+102%"
+      },
+      "cost": {
+        "without": "$0.1645",
+        "with": "$0.0263",
+        "change": "-84%"
+      },
+      "time": {
+        "without": "4.4 s",
+        "with": "4.7 s",
+        "change": "+8%"
+      },
+      "costChangePercent": -84
+    },
+    {
+      "case": "Count rows, 300 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,237",
+        "with": "7,147",
+        "change": "-82%"
+      },
+      "outputTokens": {
+        "without": "1,135",
+        "with": "783",
+        "change": "-31%"
+      },
+      "cost": {
+        "without": "$0.1836",
+        "with": "$0.0442",
+        "change": "-76%"
+      },
+      "time": {
+        "without": "9.8 s",
+        "with": "8.7 s",
+        "change": "-12%"
+      },
+      "costChangePercent": -76
+    },
+    {
+      "case": "Add a column up, 300 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,263",
+        "with": "7,821",
+        "change": "-81%"
+      },
+      "outputTokens": {
+        "without": "1,654",
+        "with": "919",
+        "change": "-44%"
+      },
+      "cost": {
+        "without": "$0.1941",
+        "with": "$0.0497",
+        "change": "-74%"
+      },
+      "time": {
+        "without": "13.3 s",
+        "with": "10.1 s",
+        "change": "-24%"
+      },
+      "costChangePercent": -74
+    },
+    {
+      "case": "Add a column up, 1,000 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "130,751",
+        "with": "8,137",
+        "change": "-94%"
+      },
+      "outputTokens": {
+        "without": "4,476",
+        "with": "924",
+        "change": "-79%"
+      },
+      "cost": {
+        "without": "$0.6125",
+        "with": "$0.0510",
+        "change": "-92%"
+      },
+      "time": {
+        "without": "32.0 s",
+        "with": "9.7 s",
+        "change": "-70%"
+      },
+      "costChangePercent": -92
+    },
+    {
+      "case": "A tool with a small result",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "1,138",
+        "with": "2,516",
+        "change": "+121%"
+      },
+      "outputTokens": {
+        "without": "141",
+        "with": "116",
+        "change": "-18%"
+      },
+      "cost": {
+        "without": "$0.0074",
+        "with": "$0.0124",
+        "change": "+68%"
+      },
+      "time": {
+        "without": "2.1 s",
+        "with": "2.0 s",
+        "change": "-2%"
+      },
+      "costChangePercent": 68
+    },
+    {
+      "case": "Add a column up, 300 orders that are not uniform",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,633",
+        "with": "8,128",
+        "change": "-80%"
+      },
+      "outputTokens": {
+        "without": "1,658",
+        "with": "1,008",
+        "change": "-39%"
+      },
+      "cost": {
+        "without": "$0.1957",
+        "with": "$0.0527",
+        "change": "-73%"
+      },
+      "time": {
+        "without": "13.2 s",
+        "with": "10.6 s",
+        "change": "-19%"
+      },
+      "costChangePercent": -73
+    },
+    {
+      "case": "Judge every review, 80 reviews",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "7,790",
+        "with": "14,120",
+        "change": "+81%"
+      },
+      "outputTokens": {
+        "without": "753",
+        "with": "891",
+        "change": "+18%"
+      },
+      "cost": {
+        "without": "$0.0462",
+        "with": "$0.0743",
+        "change": "+61%"
+      },
+      "time": {
+        "without": "7.1 s",
+        "with": "9.5 s",
+        "change": "+32%"
+      },
+      "costChangePercent": 61
+    },
+    {
+      "case": "Filter, then judge, 400 reviews",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "34,678",
+        "with": "6,912",
+        "change": "-80%"
+      },
+      "outputTokens": {
+        "without": "710",
+        "with": "478",
+        "change": "-33%"
+      },
+      "cost": {
+        "without": "$0.1529",
+        "with": "$0.0372",
+        "change": "-76%"
+      },
+      "time": {
+        "without": "6.9 s",
+        "with": "5.5 s",
+        "change": "-20%"
+      },
+      "costChangePercent": -76
+    },
+    {
+      "case": "Three questions in one conversation, 300 orders, caching on",
+      "rightWithout": "3/3",
+      "rightWith": "3/3",
+      "inputTokens": {
+        "without": "121,153",
+        "with": "17,953",
+        "change": "-85%"
+      },
+      "outputTokens": {
+        "without": "3,714",
+        "with": "1,364",
+        "change": "-63%"
+      },
+      "cost": {
+        "without": "$0.2971",
+        "with": "$0.0464",
+        "change": "-84%"
+      },
+      "time": {
+        "without": "31.7 s",
+        "with": "15.4 s",
+        "change": "-51%"
+      },
+      "costChangePercent": -84
+    }
+  ],
+  "claude-sonnet-5-5": [
+    {
+      "case": "Look one order up, 30 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "4,797",
+        "with": "4,619",
+        "change": "-4%"
+      },
+      "outputTokens": {
+        "without": "56",
+        "with": "224",
+        "change": "+300%"
+      },
+      "cost": {
+        "without": "$0.0102",
+        "with": "$0.0115",
+        "change": "+13%"
+      },
+      "time": {
+        "without": "2.2 s",
+        "with": "4.1 s",
+        "change": "+86%"
+      },
+      "costChangePercent": 13
+    },
+    {
+      "case": "Add a column up, 30 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "4,831",
+        "with": "7,392",
+        "change": "+53%"
+      },
+      "outputTokens": {
+        "without": "572",
+        "with": "528",
+        "change": "-8%"
+      },
+      "cost": {
+        "without": "$0.0154",
+        "with": "$0.0201",
+        "change": "+30%"
+      },
+      "time": {
+        "without": "4.9 s",
+        "with": "6.5 s",
+        "change": "+33%"
+      },
+      "costChangePercent": 30
+    },
+    {
+      "case": "Look one order up, 300 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,229",
+        "with": "4,630",
+        "change": "-88%"
+      },
+      "outputTokens": {
+        "without": "108",
+        "with": "219",
+        "change": "+103%"
+      },
+      "cost": {
+        "without": "$0.0815",
+        "with": "$0.0115",
+        "change": "-86%"
+      },
+      "time": {
+        "without": "3.8 s",
+        "with": "4.3 s",
+        "change": "+13%"
+      },
+      "costChangePercent": -86
+    },
+    {
+      "case": "Count rows, 300 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,237",
+        "with": "7,026",
+        "change": "-83%"
+      },
+      "outputTokens": {
+        "without": "610",
+        "with": "597",
+        "change": "-2%"
+      },
+      "cost": {
+        "without": "$0.0866",
+        "with": "$0.0200",
+        "change": "-77%"
+      },
+      "time": {
+        "without": "6.3 s",
+        "with": "7.8 s",
+        "change": "+24%"
+      },
+      "costChangePercent": -77
+    },
+    {
+      "case": "Add a column up, 300 orders",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,263",
+        "with": "7,384",
+        "change": "-82%"
+      },
+      "outputTokens": {
+        "without": "1,716",
+        "with": "550",
+        "change": "-68%"
+      },
+      "cost": {
+        "without": "$0.0977",
+        "with": "$0.0203",
+        "change": "-79%"
+      },
+      "time": {
+        "without": "10.9 s",
+        "with": "7.0 s",
+        "change": "-35%"
+      },
+      "costChangePercent": -79
+    },
+    {
+      "case": "Add a column up, 1,000 orders",
+      "rightWithout": "0/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "130,751",
+        "with": "7,641",
+        "change": "-94%"
+      },
+      "outputTokens": {
+        "without": "4,982",
+        "with": "802",
+        "change": "-84%"
+      },
+      "cost": {
+        "without": "$0.3113",
+        "with": "$0.0233",
+        "change": "-93%"
+      },
+      "time": {
+        "without": "28.7 s",
+        "with": "8.3 s",
+        "change": "-71%"
+      },
+      "costChangePercent": -93
+    },
+    {
+      "case": "A tool with a small result",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "1,138",
+        "with": "2,516",
+        "change": "+121%"
+      },
+      "outputTokens": {
+        "without": "79",
+        "with": "79",
+        "change": "0%"
+      },
+      "cost": {
+        "without": "$0.0031",
+        "with": "$0.0058",
+        "change": "+90%"
+      },
+      "time": {
+        "without": "1.5 s",
+        "with": "1.7 s",
+        "change": "+10%"
+      },
+      "costChangePercent": 90
+    },
+    {
+      "case": "Add a column up, 300 orders that are not uniform",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "40,633",
+        "with": "8,619",
+        "change": "-79%"
+      },
+      "outputTokens": {
+        "without": "2,099",
+        "with": "769",
+        "change": "-63%"
+      },
+      "cost": {
+        "without": "$0.1023",
+        "with": "$0.0249",
+        "change": "-76%"
+      },
+      "time": {
+        "without": "12.6 s",
+        "with": "9.4 s",
+        "change": "-25%"
+      },
+      "costChangePercent": -76
+    },
+    {
+      "case": "Judge every review, 80 reviews",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "7,790",
+        "with": "8,151",
+        "change": "+5%"
+      },
+      "outputTokens": {
+        "without": "537",
+        "with": "681",
+        "change": "+27%"
+      },
+      "cost": {
+        "without": "$0.0209",
+        "with": "$0.0231",
+        "change": "+10%"
+      },
+      "time": {
+        "without": "4.3 s",
+        "with": "6.7 s",
+        "change": "+55%"
+      },
+      "costChangePercent": 10
+    },
+    {
+      "case": "Filter, then judge, 400 reviews",
+      "rightWithout": "1/1",
+      "rightWith": "1/1",
+      "inputTokens": {
+        "without": "34,678",
+        "with": "6,841",
+        "change": "-80%"
+      },
+      "outputTokens": {
+        "without": "719",
+        "with": "570",
+        "change": "-21%"
+      },
+      "cost": {
+        "without": "$0.0765",
+        "with": "$0.0194",
+        "change": "-75%"
+      },
+      "time": {
+        "without": "5.6 s",
+        "with": "6.0 s",
+        "change": "+7%"
+      },
+      "costChangePercent": -75
+    },
+    {
+      "case": "Three questions in one conversation, 300 orders, caching on",
+      "rightWithout": "3/3",
+      "rightWith": "3/3",
+      "inputTokens": {
+        "without": "120,775",
+        "with": "16,790",
+        "change": "-86%"
+      },
+      "outputTokens": {
+        "without": "2,820",
+        "with": "1,077",
+        "change": "-62%"
+      },
+      "cost": {
+        "without": "$0.1389",
+        "with": "$0.0194",
+        "change": "-86%"
+      },
+      "time": {
+        "without": "20.0 s",
+        "with": "15.6 s",
+        "change": "-22%"
+      },
+      "costChangePercent": -86
+    }
+  ]
+}
