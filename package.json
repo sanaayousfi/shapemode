@@ -1,7 +1,7 @@
 {
   "name": "shapemode",
   "version": "0.0.0",
-  "description": "Tool results, passed by reference. Cut agent token costs by giving the model a schema of large tool results instead of the data.",
+  "description": "Cut agent token costs by giving the model a schema of large tool results instead of the data.",
   "keywords": [
     "ai",
     "agents",
@@ -24,7 +24,8 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "src"
   ],
   "exports": {
     ".": {
@@ -37,29 +38,41 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
+    "lint": "biome check",
+    "lint:fix": "biome check --write",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build"
+    "test:coverage": "vitest run --coverage",
+    "prepublishOnly": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@langchain/core": "^1.5.5",
+    "@langchain/langgraph": "^1.8.1",
     "@types/node": "^26.6.12",
-    "@types/uuid": "^11.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "langchain": "^1.6.12",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
   "peerDependencies": {
-    "@langchain/core": ">=1.0.0"
+    "@langchain/core": "^1.0.0",
+    "langchain": "^1.0.0"
   },
   "peerDependenciesMeta": {
     "@langchain/core": {
+      "optional": true
+    },
+    "langchain": {
       "optional": true
     }
   },
   "dependencies": {
     "genson-js": "^0.0.8",
     "json-schema-typed": "^9.0.0",
-    "uuid": "^14.0.3"
+    "zod": "^4.0.0"
   }
 }
