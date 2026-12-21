@@ -1,7 +1,7 @@
-import { InMemoryStore } from "./InMemoryStore.js"
-import { InProcessSandbox } from "./InProcessSandbox.js"
+import { InMemoryFileSystem } from "./FileSystem/InMemoryFileSystem.js"
 import { DEFAULT_RUN_SCRIPT_TOOL_NAME } from "./runScriptToolDefinition.js"
-import type { SandboxLimits, ShapeModeOptions } from "./types.js"
+import { QuickJSSandbox } from "./Sandbox/QuickJS/QuickJSSandbox.js"
+import type { ShapeModeOptions } from "./types.js"
 import { estimateTokens as defaultEstimateTokens } from "./utils.js"
 
 /**
@@ -11,28 +11,20 @@ export function resolveOptions(options?: Partial<ShapeModeOptions>): ShapeModeOp
   const {
     estimateTokens = defaultEstimateTokens, // defaultEstimateTokens is just dividing length by 3 it's good enough.
     maxRatio = 0.5,
-    sandbox = new InProcessSandbox(),
-    store = new InMemoryStore(),
-    threshold = 2000,
+    fileSystem = new InMemoryFileSystem(),
+    sandbox = new QuickJSSandbox(fileSystem),
+    storeImages = true,
+    threshold = 5000,
     toolName = DEFAULT_RUN_SCRIPT_TOOL_NAME,
   } = options ?? {}
-
-  /**
-   * Limits are merged one by one. If the user only gives a memory cap,
-   * we still want our default timeout to apply.
-   */
-  const sandboxLimits: SandboxLimits = {
-    timeoutMs: options?.sandboxLimits?.timeoutMs ?? 30000,
-    memoryBytes: options?.sandboxLimits?.memoryBytes,
-  }
 
   return {
     estimateTokens,
     maxRatio,
     sandbox,
-    store,
+    fileSystem,
+    storeImages,
     threshold,
-    sandboxLimits,
     toolName,
   }
 }

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest"
 import { z } from "zod"
 import * as entry from "../../src/langchain/index.js"
 import { shapeModeMiddleware } from "../../src/langchain/shapeModeMiddleware.js"
-import { FakeSandbox, largeCustomers, largeRows, largeText, RecordingStore } from "../fixtures.js"
+import { FakeSandbox, FixedSandbox, largeCustomers, largeRows, largeText, RecordingFileSystem } from "../fixtures.js"
 
 type Middleware = ReturnType<typeof shapeModeMiddleware>
 type Result = ToolMessage | Command
@@ -37,10 +37,24 @@ function runScriptTool(middleware: Middleware): { invoke(input: unknown): Promis
   return registered as { invoke(input: unknown): Promise<unknown> }
 }
 
-/** Shapes a large result through the middleware and returns the id the model would receive. */
-async function shapeThrough(middleware: Middleware, content: string = largeRows): Promise<string> {
-  const shaped = (await wrap(middleware, toolMessage({ content }))) as ToolMessage
-  return JSON.parse(shaped.content as string).id
+/** Shapes a large result through the middleware, as the answer to the tool call with this id. */
+async function shapeThrough(
+  middleware: Middleware,
+  toolCallId: string = "call_1",
+  content: string = largeRows,
+): Promise<void> {
+  const shaped = (await wrap(middleware, toolMessage({ content, tool_call_id: toolCallId }))) as ToolMessage
+  expect(JSON.parse(shaped.content as string).path).toBe(`tool-results/${toolCallId}`)
+}
+
+/** A middleware whose sandbox is a fake one, built on the same file system. */
+function withFakeSandbox(script?: ConstructorParameters<typeof FakeSandbox>[1]): {
+  middleware: Middleware
+  sandbox: FakeSandbox
+} {
+  const fileSystem = new RecordingFileSystem()
+  const sandbox = new FakeSandbox(fileSystem, script)
+  return { middleware: shapeModeMiddleware({ fileSystem, sandbox }), sandbox }
 }
 
 describe("shapeModeMiddleware", () => {
@@ -73,13 +87,21 @@ describe("shapeModeMiddleware", () => {
     })
 
     it("replaces a large successful result with its schema", async () => {
-      const store = new RecordingStore()
-      const result = await wrap(shapeModeMiddleware({ store }), toolMessage())
+      const fileSystem = new RecordingFileSystem()
+      const result = await wrap(shapeModeMiddleware({ fileSystem }), toolMessage())
 
       expect(result).toBeInstanceOf(ToolMessage)
       const shaped = JSON.parse((result as ToolMessage).content as string)
       expect(shaped.schema.type).toBe("array")
-      expect(store.data.get(shaped.id)).toBe(largeRows)
+      expect(fileSystem.data.get(shaped.path)).toBe(largeRows)
+    })
+
+    it("saves the result under the id of the tool call it answers", async () => {
+      const fileSystem = new RecordingFileSystem()
+      const result = await wrap(shapeModeMiddleware({ fileSystem }), toolMessage({ tool_call_id: "call_42" }))
+
+      expect(JSON.parse((result as ToolMessage).content as string).path).toBe("tool-results/call_42")
+      expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_42"])
     })
 
     it("keeps every other field of the message", async () => {
@@ -141,16 +163,16 @@ describe("shapeModeMiddleware", () => {
 
     describe("content-block results", () => {
       it("shapes a list holding a single piece of text, and keeps it a list", async () => {
-        const store = new RecordingStore()
+        const fileSystem = new RecordingFileSystem()
         const original = toolMessage({ content: [{ type: "text", text: largeRows }] })
-        const result = (await wrap(shapeModeMiddleware({ store }), original)) as ToolMessage
+        const result = (await wrap(shapeModeMiddleware({ fileSystem }), original)) as ToolMessage
 
         expect(result).not.toBe(original)
         expect(result.content).toEqual([{ type: "text", text: expect.any(String) }])
         const [block] = result.content as { type: "text"; text: string }[]
         const shaped = JSON.parse(block?.text ?? "")
         expect(shaped.schema.type).toBe("array")
-        expect(store.data.get(shaped.id)).toBe(largeRows)
+        expect(fileSystem.data.get(shaped.path)).toBe(largeRows)
       })
 
       it("keeps the other fields of the text block", async () => {
@@ -190,10 +212,288 @@ describe("shapeModeMiddleware", () => {
         ["a single image", [{ type: "image_url", image_url: "https://example.com/chart.png" }]],
         ["a text block with no text", [{ type: "text" }]],
       ])("returns %s untouched", async (_label, content) => {
-        const store = new RecordingStore()
+        const fileSystem = new RecordingFileSystem()
         const original = toolMessage({ content: content as never })
-        await expect(wrap(shapeModeMiddleware({ store }), original)).resolves.toBe(original)
-        expect(store.data.size).toBe(0)
+        await expect(wrap(shapeModeMiddleware({ fileSystem }), original)).resolves.toBe(original)
+        expect(fileSystem.data.size).toBe(0)
+      })
+    })
+
+    describe("files", () => {
+      const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 255])
+      const base64 = "iVBORw0KGgoA/w=="
+
+      /** Runs a tool that answers with these pieces through a middleware, and gives back what was stored. */
+      const through = async (
+        content: unknown,
+      ): Promise<{ result: ToolMessage; original: ToolMessage; fileSystem: RecordingFileSystem }> => {
+        const fileSystem = new RecordingFileSystem()
+        const original = toolMessage({ content: content as never })
+        const result = (await wrap(shapeModeMiddleware({ fileSystem }), original)) as ToolMessage
+        return { result, original, fileSystem }
+      }
+      const described = (block: unknown): Record<string, unknown> => {
+        expect(block).toMatchObject({ type: "text", text: expect.any(String) })
+        return JSON.parse((block as { text: string }).text)
+      }
+
+      it.each([
+        [
+          "an image in the older format",
+          { type: "image", source_type: "base64", data: base64, mime_type: "image/png" },
+        ],
+        ["an image in the newer format", { type: "image", data: base64, mimeType: "image/png" }],
+        ["an image given as bytes", { type: "image", data: png, mimeType: "image/png" }],
+        ["a file", { type: "file", data: base64, mimeType: "image/png" }],
+        ["audio", { type: "audio", data: base64, mimeType: "image/png" }],
+        ["a video", { type: "video", data: base64, mimeType: "image/png" }],
+      ])("saves %s and gives the model its path, type and size", async (_label, block) => {
+        const { result, fileSystem } = await through([block])
+        expect(result.content).toHaveLength(1)
+        expect(described((result.content as unknown[])[0])).toEqual({
+          path: "tool-results/call_1",
+          mimeType: "image/png",
+          size: 10,
+          hint: expect.stringContaining("run_script"),
+        })
+        await expect(fileSystem.readFile("tool-results/call_1")).resolves.toEqual(png)
+      })
+
+      it.each([
+        [
+          "in the older format",
+          { type: "file", source_type: "text", text: "id,total\n1,20", mime_type: "text/csv" },
+          "text/csv",
+        ],
+        ["in the newer format", { type: "text-plain", text: "id,total\n1,20", mimeType: "text/csv" }, "text/csv"],
+        ["with no type given", { type: "text-plain", text: "id,total\n1,20" }, "text/plain"],
+      ])("saves a file given as text, %s", async (_label, block, mimeType) => {
+        const { result, fileSystem } = await through([block])
+        expect(described((result.content as unknown[])[0])).toMatchObject({ mimeType, size: 13 })
+        expect(fileSystem.data.get("tool-results/call_1")).toEqual(new TextEncoder().encode("id,total\n1,20"))
+      })
+
+      it.each([
+        [
+          "an image in Anthropic's format",
+          { type: "image", source: { type: "base64", media_type: "image/png", data: base64 } },
+          "image/png",
+        ],
+        [
+          "a document in Anthropic's format",
+          { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } },
+          "application/pdf",
+        ],
+        [
+          "an image in OpenAI's format",
+          { type: "image_url", image_url: { url: `data:image/png;base64,${base64}` } },
+          "image/png",
+        ],
+        [
+          "an image in OpenAI's format, the short way",
+          { type: "image_url", image_url: `data:image/png;base64,${base64}` },
+          "image/png",
+        ],
+        [
+          "a file in OpenAI's format",
+          { type: "file", file: { filename: "a.pdf", file_data: `data:application/pdf;base64,${base64}` } },
+          "application/pdf",
+        ],
+      ])("saves %s, as a tool written for that provider returns it", async (_label, block, mimeType) => {
+        const { result, fileSystem } = await through([block])
+        expect(described((result.content as unknown[])[0])).toMatchObject({
+          path: "tool-results/call_1",
+          mimeType,
+          size: 10,
+        })
+        await expect(fileSystem.readFile("tool-results/call_1")).resolves.toEqual(png)
+      })
+
+      it("leaves a provider's image in the result when images are not stored", async () => {
+        const fileSystem = new RecordingFileSystem()
+        const middleware = shapeModeMiddleware({ fileSystem, storeImages: false })
+        for (const block of [
+          { type: "image", source: { type: "base64", data: base64 } },
+          { type: "image_url", image_url: { url: `data:;base64,${base64}` } },
+        ]) {
+          const original = toolMessage({ content: [block] as never })
+          await expect(wrap(middleware, original)).resolves.toBe(original)
+        }
+        expect(fileSystem.data.size).toBe(0)
+      })
+
+      it("saves a file whose type the tool didn't give", async () => {
+        const { result } = await through([{ type: "file", data: base64 }])
+        expect(Object.keys(described((result.content as unknown[])[0]))).toEqual(["path", "size", "hint"])
+      })
+
+      it("does not take a type that is not a string", async () => {
+        const { result } = await through([{ type: "file", data: base64, mimeType: 42, mime_type: "image/png" }])
+        expect(described((result.content as unknown[])[0]).mimeType).toBeUndefined()
+      })
+
+      it("saves a small file too, where a small text is left alone", async () => {
+        const { result, fileSystem } = await through([{ type: "file", data: "AQ==", mimeType: "application/pdf" }])
+        expect(described((result.content as unknown[])[0])).toMatchObject({ size: 1 })
+        expect(fileSystem.data.size).toBe(1)
+      })
+
+      it("saves several files under the id of the call, numbered, and leaves the other pieces where they were", async () => {
+        const text = { type: "text", text: "Two charts:" }
+        const link = { type: "image", url: "https://example.com/chart.png" }
+        const { result, fileSystem } = await through([
+          text,
+          { type: "image", data: base64, mimeType: "image/png" },
+          link,
+          { type: "file", data: "AQID", mimeType: "application/pdf" },
+        ])
+        const content = result.content as unknown[]
+        expect(content).toHaveLength(4)
+        expect(content[0]).toBe(text)
+        expect(described(content[1])).toMatchObject({ path: "tool-results/call_1/1", mimeType: "image/png", size: 10 })
+        expect(content[2]).toBe(link)
+        expect(described(content[3])).toMatchObject({
+          path: "tool-results/call_1/2",
+          mimeType: "application/pdf",
+          size: 3,
+        })
+        expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_1/1", "tool-results/call_1/2"])
+      })
+
+      it("leaves a large text alone when it comes with a file: only the file is replaced", async () => {
+        const { result, fileSystem } = await through([
+          { type: "text", text: largeRows },
+          { type: "image", data: base64, mimeType: "image/png" },
+        ])
+        const content = result.content as unknown[]
+        expect(content[0]).toEqual({ type: "text", text: largeRows })
+        expect(described(content[1])).toMatchObject({ path: "tool-results/call_1" })
+        expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_1"])
+      })
+
+      it("keeps every other field of the message, and does not touch the original", async () => {
+        const fileSystem = new RecordingFileSystem()
+        const block = { type: "image", data: base64, mimeType: "image/png" }
+        const original = toolMessage({
+          content: [block] as never,
+          id: "msg_1",
+          artifact: { raw: true },
+          additional_kwargs: { a: 1 },
+          response_metadata: { b: 2 },
+        })
+        const result = (await wrap(shapeModeMiddleware({ fileSystem }), original)) as ToolMessage
+        expect(result).not.toBe(original)
+        expect(result).toMatchObject({
+          tool_call_id: "call_1",
+          name: "search",
+          status: "success",
+          id: "msg_1",
+          artifact: { raw: true },
+          additional_kwargs: { a: 1 },
+          response_metadata: { b: 2 },
+        })
+        expect(original.content).toEqual([block])
+      })
+
+      it.each([
+        ["a link to an image", [{ type: "image", url: "https://example.com/chart.png" }]],
+        ["a file kept by a provider", [{ type: "file", fileId: "file_123" }]],
+        ["a file in the older format, given by its id", [{ type: "file", source_type: "id", id: "file_123" }]],
+        ["an image with text where the data should be", [{ type: "image", text: "not a file" }]],
+        [
+          "an image Anthropic is given a link to",
+          [{ type: "image", source: { type: "url", url: "https://e.com/a.png" } }],
+        ],
+        ["a file OpenAI keeps", [{ type: "file", file: { file_id: "file_123" } }]],
+        ["a piece with no type", [{ data: base64 }]],
+        ["a piece whose type is not a string", [{ type: 1, data: base64 }]],
+        ["a piece of another type that holds data", [{ type: "tool_use", data: base64 }]],
+      ])("returns %s untouched: there's no content to save", async (_label, content) => {
+        const { result, original, fileSystem } = await through(content)
+        expect(result).toBe(original)
+        expect(fileSystem.data.size).toBe(0)
+      })
+
+      it("returns the result untouched when the file can't be saved", async () => {
+        const fileSystem = Object.assign(new RecordingFileSystem(), {
+          writeFile: async (): Promise<void> => {
+            throw new Error("disk full")
+          },
+        })
+        const original = toolMessage({ content: [{ type: "image", data: base64, mimeType: "image/png" }] as never })
+        await expect(wrap(shapeModeMiddleware({ fileSystem }), original)).resolves.toBe(original)
+      })
+
+      it("keeps a file it couldn't save in the result, next to the description of the one it saved", async () => {
+        const fileSystem = new RecordingFileSystem()
+        const write = fileSystem.writeFile.bind(fileSystem)
+        fileSystem.writeFile = async (path: string, content: string | Uint8Array): Promise<void> => {
+          if (path.endsWith("/1")) {
+            throw new Error("disk full")
+          }
+          await write(path, content)
+        }
+        const first = { type: "image", data: base64, mimeType: "image/png" }
+        const original = toolMessage({ content: [first, { type: "file", data: "AQID" }] as never })
+        const result = (await wrap(shapeModeMiddleware({ fileSystem }), original)) as ToolMessage
+        const content = result.content as unknown[]
+        expect(content[0]).toBe(first)
+        expect(described(content[1])).toMatchObject({ path: "tool-results/call_1/2", size: 3 })
+      })
+
+      it("leaves files in a failed result, and in the output of the script tool, alone", async () => {
+        const fileSystem = new RecordingFileSystem()
+        const middleware = shapeModeMiddleware({ fileSystem })
+        const content = [{ type: "image", data: base64, mimeType: "image/png" }] as never
+        const failed = toolMessage({ content, status: "error" })
+        await expect(wrap(middleware, failed)).resolves.toBe(failed)
+        const fromScript = toolMessage({ content })
+        await expect(wrap(middleware, fromScript, "run_script")).resolves.toBe(fromScript)
+        expect(fileSystem.data.size).toBe(0)
+      })
+
+      describe("when images are left in the result", () => {
+        const image = { type: "image", data: base64, mimeType: "image/png" }
+        const pdf = { type: "file", data: "AQID", mimeType: "application/pdf" }
+        const wrapWithout = async (
+          content: unknown,
+        ): Promise<{ result: ToolMessage; original: ToolMessage; fileSystem: RecordingFileSystem }> => {
+          const fileSystem = new RecordingFileSystem()
+          const original = toolMessage({ content: content as never })
+          const result = (await wrap(shapeModeMiddleware({ fileSystem, storeImages: false }), original)) as ToolMessage
+          return { result, original, fileSystem }
+        }
+
+        it.each([
+          ["with its format", image],
+          ["in the older format", { type: "image", source_type: "base64", data: base64, mime_type: "image/jpeg" }],
+          ["without its format", { type: "image", data: base64 }],
+          ["given as a file", { type: "file", data: base64, mimeType: "image/webp" }],
+        ])("returns a result holding an image %s untouched", async (_label, block) => {
+          const { result, original, fileSystem } = await wrapWithout([block])
+          expect(result).toBe(original)
+          expect(fileSystem.data.size).toBe(0)
+        })
+
+        it("still saves the other files, and leaves the image where it was", async () => {
+          const { result, fileSystem } = await wrapWithout([image, pdf])
+          const content = result.content as unknown[]
+          expect(content[0]).toBe(image)
+          expect(described(content[1])).toMatchObject({ path: "tool-results/call_1/2", mimeType: "application/pdf" })
+          expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_1/2"])
+        })
+      })
+
+      it("says an image is an image when the tool didn't give its format", async () => {
+        const { result } = await through([{ type: "image", data: base64 }])
+        expect(described((result.content as unknown[])[0])).toMatchObject({ mimeType: "image/*" })
+      })
+
+      it("lets the script tool of the same middleware read the file", async () => {
+        const middleware = shapeModeMiddleware()
+        await wrap(middleware, toolMessage({ content: [{ type: "image", data: png, mimeType: "image/png" }] as never }))
+        const code = 'return await fs.readFile("tool-results/call_1", "base64")'
+        await expect(runScriptTool(middleware).invoke({ code })).resolves.toBe(base64)
       })
     })
 
@@ -215,10 +515,10 @@ describe("shapeModeMiddleware", () => {
 
     describe("output of the script tool", () => {
       it("is never replaced by a schema, however large", async () => {
-        const store = new RecordingStore()
+        const fileSystem = new RecordingFileSystem()
         const original = toolMessage({ name: "run_script" })
-        await expect(wrap(shapeModeMiddleware({ store }), original, "run_script")).resolves.toBe(original)
-        expect(store.data.size).toBe(0)
+        await expect(wrap(shapeModeMiddleware({ fileSystem }), original, "run_script")).resolves.toBe(original)
+        expect(fileSystem.data.size).toBe(0)
       })
 
       it("is recognised under a custom tool name", async () => {
@@ -237,46 +537,51 @@ describe("shapeModeMiddleware", () => {
 
   describe("script tool", () => {
     it("runs a script against a result the same middleware shaped", async () => {
-      let id = ""
-      const sandbox = new FakeSandbox(async (getData) => ((await getData(id)) as unknown[]).length)
-      const middleware = shapeModeMiddleware({ sandbox })
-      id = await shapeThrough(middleware)
+      const { middleware, sandbox } = withFakeSandbox(
+        async (getData) => ((await getData("call_1")) as unknown[]).length,
+      )
+      await shapeThrough(middleware)
 
       await expect(runScriptTool(middleware).invoke({ code: "return rows.length" })).resolves.toBe("500")
       expect(sandbox.calls[0]?.code).toBe("return rows.length")
     })
 
     it("lets one script combine two results", async () => {
-      const ids = { rows: "", customers: "" }
-      const sandbox = new FakeSandbox(async (getData) => {
-        const rows = (await getData(ids.rows)) as unknown[]
-        const customers = (await getData(ids.customers)) as unknown[]
+      const { middleware } = withFakeSandbox(async (getData) => {
+        const rows = (await getData("call_1")) as unknown[]
+        const customers = (await getData("call_2")) as unknown[]
         return rows.length + customers.length
       })
-      const middleware = shapeModeMiddleware({ sandbox })
-      ids.rows = await shapeThrough(middleware, largeRows)
-      ids.customers = await shapeThrough(middleware, largeCustomers)
+      await shapeThrough(middleware, "call_1", largeRows)
+      await shapeThrough(middleware, "call_2", largeCustomers)
 
-      await expect(runScriptTool(middleware).invoke({ code: "" })).resolves.toBe("800")
+      await expect(runScriptTool(middleware).invoke({ code: "" })).resolves.toBe("1000")
     })
 
     it("tells the model when an id is unknown", async () => {
-      const sandbox = new FakeSandbox(async (getData) => getData("nope"))
-      const middleware = shapeModeMiddleware({ sandbox })
-      await expect(runScriptTool(middleware).invoke({ code: "" })).resolves.toContain('No stored result with id "nope"')
+      const { middleware } = withFakeSandbox(async (getData) => getData("nope"))
+      await expect(runScriptTool(middleware).invoke({ code: "" })).resolves.toContain(
+        "No such file: tool-results/nope.",
+      )
+    })
+
+    it("answers with a sentence when the script returned nothing and printed nothing", async () => {
+      const sandbox = new FixedSandbox({ ok: true, result: undefined, logs: [] })
+      await expect(runScriptTool(shapeModeMiddleware({ sandbox })).invoke({ code: "" })).resolves.toBe(
+        "The script finished without returning a value. Use `return` to get a result back.",
+      )
     })
 
     it("rejects input that does not match the schema", async () => {
-      const middleware = shapeModeMiddleware({ sandbox: new FakeSandbox() })
+      const { middleware } = withFakeSandbox()
       await expect(runScriptTool(middleware).invoke({})).rejects.toThrow()
     })
 
-    it("keeps separate stores for separate middlewares", async () => {
-      const id = await shapeThrough(shapeModeMiddleware())
-      const sandbox = new FakeSandbox(async (getData) => getData(id))
-      const other = shapeModeMiddleware({ sandbox })
+    it("keeps separate file systems for separate middlewares", async () => {
+      await shapeThrough(shapeModeMiddleware())
+      const { middleware: other } = withFakeSandbox(async (getData) => getData("call_1"))
 
-      await expect(runScriptTool(other).invoke({ code: "" })).resolves.toContain("No stored result")
+      await expect(runScriptTool(other).invoke({ code: "" })).resolves.toContain("No such file")
     })
   })
 
@@ -300,8 +605,8 @@ describe("shapeModeMiddleware", () => {
           message = new AIMessage({ content: "", tool_calls: [{ id: "call_1", name: "search", args: {} }] })
         }
         if (turn === 2) {
-          const { id } = JSON.parse(messages.at(-1)?.content as string)
-          const code = `return (await get_data("${id}")).length`
+          const { path } = JSON.parse(messages.at(-1)?.content as string)
+          const code = `return JSON.parse(await fs.readFile("${path}")).length`
           message = new AIMessage({ content: "", tool_calls: [{ id: "call_2", name: "run_script", args: { code } }] })
         }
         return { generations: [{ text: "", message }] }

@@ -2,7 +2,7 @@
 
 Give the model the shape of a large tool result, not the data.
 
-> Status: early. It works end to end, but the default sandbox runs scripts inside your own process, with no isolation. Use it to try the library on tools you trust, not in production (see [Sandbox](#sandbox)).
+> Status: early. It works end to end, and scripts run in an isolated QuickJS sandbox with a timeout and a memory cap (see [Sandbox](#sandbox)).
 
 ## The problem
 
@@ -15,11 +15,12 @@ You pay for those rows again on every following turn.
 shapemode sits between your tools and the model.
 
 1. A tool returns. If the result is small, the model gets it as usual.
-2. If it is a large JSON object or array, shapemode keeps the data aside and gives the model a JSON schema of it, with an id.
-3. The model writes a short script against that schema and calls the `run_script` tool.
-4. The script runs in a sandbox, reads the data with `get_data(id)`, and only its output goes back to the model.
+2. If it is a large JSON object or array, shapemode saves it as a file and gives the model a JSON schema of it, with the file's path.
+3. If it is a file (an image, a PDF, a CSV), shapemode saves it too and gives the model its path, type and size.
+4. The model writes a short script and calls the `run_script` tool.
+5. The script runs in a sandbox, reads the file with `fs`, and only its output goes back to the model.
 
-For 500 invoices, the model receives this (about 430 characters for 23,000 characters of data):
+For 500 invoices, the model receives this (about 500 characters for 23,000 characters of data):
 
 ```json
 {
@@ -35,37 +36,118 @@ For 500 invoices, the model receives this (about 430 characters for 23,000 chara
       "required": ["id", "status", "amount"]
     }
   },
-  "id": "0f00f717-3a97-41d3-a5ff-3f1ea7eb358d",
-  "hint": "The response was large. Here is a JSON schema representing its shape. To work with the data, call run_script with a script that reads it with get_data(\"0f00f717-3a97-41d3-a5ff-3f1ea7eb358d\")."
+  "path": "tool-results/call_1",
+  "hint": "The response was large. It was saved as a JSON file, and here is a JSON schema representing its shape. To work with the data, call run_script with a script that reads it with JSON.parse(await fs.readFile(\"tool-results/call_1\", \"utf8\"))."
 }
 ```
 
 And answers with a script:
 
 ```js
-const invoices = await get_data("0f00f717-3a97-41d3-a5ff-3f1ea7eb358d")
+const invoices = JSON.parse(await fs.readFile("tool-results/call_1", "utf8"))
 return invoices.filter((invoice) => invoice.status === "open").length
 ```
 
 A script can read several results, so the model can join two of them in one call:
 
 ```js
-const invoices = await get_data("0f00f717-3a97-41d3-a5ff-3f1ea7eb358d")
-const customers = await get_data("8a1c22d0-51be-4c0e-9d0a-2f6f0c1b7e11")
+const invoices = JSON.parse(await fs.readFile("tool-results/call_1", "utf8"))
+const customers = JSON.parse(await fs.readFile("tool-results/call_2", "utf8"))
 const french = new Set(customers.filter((c) => c.country === "FR").map((c) => c.id))
 return invoices.filter((invoice) => french.has(invoice.customerId)).length
 ```
+
+For a file, the model receives its description in place of the bytes:
+
+```json
+{
+  "path": "tool-results/call_3",
+  "mimeType": "text/csv",
+  "size": 48213,
+  "hint": "The tool returned a file. It was saved, and this is where it is, its type and its size in bytes. To work with it, call run_script with a script that reads it with await fs.readFile(\"tool-results/call_3\"), which gives a Buffer as in Node, or text with the \"utf8\" or \"base64\" encoding."
+}
+```
+
+## Measured with a real agent
+
+The same LangChain agent answered the same questions twice, once as it is and once with the middleware, on two models. Every answer is checked against a value computed from the data. Each cell reads "without → with shapemode".
+
+The cases were chosen to show where shapemode loses as well as where it wins.
+
+![Cost change with shapemode, per case: 73% to 93% cheaper from 300 rows up, 10% to 90% more expensive on small results and on data that must be read whole](docs/benchmark-cost-change.svg)
+
+Without shapemode the cost of a question grows with the data. With shapemode it stays about the same:
+
+![Cost of one question by data size: without shapemode it grows from 3 cents at 30 orders to 61 cents at 1,000, with shapemode it stays at about 5 cents](docs/benchmark-cost-by-size.svg)
+
+### claude-opus-5-5
+
+| Case                                                        | Right, without | Right, with | Input tokens            | Output tokens        | Cost                     | Time                   |
+| ----------------------------------------------------------- | -------------- | ----------- | ----------------------- | -------------------- | ------------------------ | ---------------------- |
+| Look one order up, 30 orders                                | 1/1            | 1/1         | 4,797 → 4,781 (-0%)     | 199 → 374 (+88%)     | $0.0232 → $0.0266 (+15%) | 2.9 s → 4.9 s (+66%)   |
+| Add a column up, 30 orders                                  | 1/1            | 1/1         | 4,831 → 8,263 (+71%)    | 562 → 818 (+46%)     | $0.0306 → $0.0494 (+62%) | 5.8 s → 8.7 s (+51%)   |
+| Look one order up, 300 orders                               | 1/1            | 1/1         | 40,229 → 4,767 (-88%)   | 179 → 362 (+102%)    | $0.1645 → $0.0263 (-84%) | 4.4 s → 4.7 s (+8%)    |
+| Count rows, 300 orders                                      | 1/1            | 1/1         | 40,237 → 7,147 (-82%)   | 1,135 → 783 (-31%)   | $0.1836 → $0.0442 (-76%) | 9.8 s → 8.7 s (-12%)   |
+| Add a column up, 300 orders                                 | 1/1            | 1/1         | 40,263 → 7,821 (-81%)   | 1,654 → 919 (-44%)   | $0.1941 → $0.0497 (-74%) | 13.3 s → 10.1 s (-24%) |
+| Add a column up, 1,000 orders                               | 1/1            | 1/1         | 130,751 → 8,137 (-94%)  | 4,476 → 924 (-79%)   | $0.6125 → $0.0510 (-92%) | 32.0 s → 9.7 s (-70%)  |
+| A tool with a small result                                  | 1/1            | 1/1         | 1,138 → 2,516 (+121%)   | 141 → 116 (-18%)     | $0.0074 → $0.0124 (+68%) | 2.1 s → 2.0 s (-2%)    |
+| Add a column up, 300 orders that are not uniform            | 1/1            | 1/1         | 40,633 → 8,128 (-80%)   | 1,658 → 1,008 (-39%) | $0.1957 → $0.0527 (-73%) | 13.2 s → 10.6 s (-19%) |
+| Judge every review, 80 reviews                              | 1/1            | 1/1         | 7,790 → 14,120 (+81%)   | 753 → 891 (+18%)     | $0.0462 → $0.0743 (+61%) | 7.1 s → 9.5 s (+32%)   |
+| Filter, then judge, 400 reviews                             | 1/1            | 1/1         | 34,678 → 6,912 (-80%)   | 710 → 478 (-33%)     | $0.1529 → $0.0372 (-76%) | 6.9 s → 5.5 s (-20%)   |
+| Three questions in one conversation, 300 orders, caching on | 3/3            | 3/3         | 121,153 → 17,953 (-85%) | 3,714 → 1,364 (-63%) | $0.2971 → $0.0464 (-84%) | 31.7 s → 15.4 s (-51%) |
+
+### claude-sonnet-5-5
+
+| Case                                                        | Right, without | Right, with | Input tokens            | Output tokens        | Cost                     | Time                   |
+| ----------------------------------------------------------- | -------------- | ----------- | ----------------------- | -------------------- | ------------------------ | ---------------------- |
+| Look one order up, 30 orders                                | 1/1            | 1/1         | 4,797 → 4,619 (-4%)     | 56 → 224 (+300%)     | $0.0102 → $0.0115 (+13%) | 2.2 s → 4.1 s (+86%)   |
+| Add a column up, 30 orders                                  | 1/1            | 1/1         | 4,831 → 7,392 (+53%)    | 572 → 528 (-8%)      | $0.0154 → $0.0201 (+30%) | 4.9 s → 6.5 s (+33%)   |
+| Look one order up, 300 orders                               | 1/1            | 1/1         | 40,229 → 4,630 (-88%)   | 108 → 219 (+103%)    | $0.0815 → $0.0115 (-86%) | 3.8 s → 4.3 s (+13%)   |
+| Count rows, 300 orders                                      | 1/1            | 1/1         | 40,237 → 7,026 (-83%)   | 610 → 597 (-2%)      | $0.0866 → $0.0200 (-77%) | 6.3 s → 7.8 s (+24%)   |
+| Add a column up, 300 orders                                 | 1/1            | 1/1         | 40,263 → 7,384 (-82%)   | 1,716 → 550 (-68%)   | $0.0977 → $0.0203 (-79%) | 10.9 s → 7.0 s (-35%)  |
+| Add a column up, 1,000 orders                               | 0/1            | 1/1         | 130,751 → 7,641 (-94%)  | 4,982 → 802 (-84%)   | $0.3113 → $0.0233 (-93%) | 28.7 s → 8.3 s (-71%)  |
+| A tool with a small result                                  | 1/1            | 1/1         | 1,138 → 2,516 (+121%)   | 79 → 79 (0%)         | $0.0031 → $0.0058 (+90%) | 1.5 s → 1.7 s (+10%)   |
+| Add a column up, 300 orders that are not uniform            | 1/1            | 1/1         | 40,633 → 8,619 (-79%)   | 2,099 → 769 (-63%)   | $0.1023 → $0.0249 (-76%) | 12.6 s → 9.4 s (-25%)  |
+| Judge every review, 80 reviews                              | 1/1            | 1/1         | 7,790 → 8,151 (+5%)     | 537 → 681 (+27%)     | $0.0209 → $0.0231 (+10%) | 4.3 s → 6.7 s (+55%)   |
+| Filter, then judge, 400 reviews                             | 1/1            | 1/1         | 34,678 → 6,841 (-80%)   | 719 → 570 (-21%)     | $0.0765 → $0.0194 (-75%) | 5.6 s → 6.0 s (+7%)    |
+| Three questions in one conversation, 300 orders, caching on | 3/3            | 3/3         | 120,775 → 16,790 (-86%) | 2,820 → 1,077 (-62%) | $0.1389 → $0.0194 (-86%) | 20.0 s → 15.6 s (-22%) |
+
+### What the figures say
+
+Where shapemode wins:
+
+- **From a few hundred rows up.** With 300 orders the cost drops by 73% to 86%, with 1,000 orders by 92% to 93%, whatever the question.
+- **Filter, then judge.** To count the negative reviews of one product among 400, the agent filters with a script and reads only the 44 that are left: 75% to 76% cheaper.
+- **Long conversations, even with prompt caching on.** Three questions in a row cost 84% to 86% less.
+- **Data that is not uniform.** Statuses spelled three ways and totals in two formats did not cause a wrong answer.
+- **Quality on large data.** Without shapemode, Sonnet added 1,000 orders up wrong. Every answer with shapemode was right.
+
+Where shapemode loses:
+
+- **Just above a threshold of 2,000.** With 30 orders (about 4,000 tokens) it costs 13% to 62% more and takes longer: the extra model calls cost more than the data they avoid.
+- **Tools with small results.** The `run_script` description adds about 700 input tokens to every model call. An agent whose results are all small pays 68% to 90% more per question, for nothing.
+- **Data that has to be read whole.** To count the negative reviews among 80, the model reads every review anyway and pays for the detour: 10% to 61% more.
+- **Time on small questions.** A lookup is slower with shapemode at every size, because of the extra model call.
+
+Output tokens include the model's thinking. They go down when the question needs computing (the model writes a short script instead of reasoning through the rows) and up when it only needs reading one value, where a script and a tool call cost more than the answer.
+
+The default threshold was 2,000 tokens when these figures were measured, and the benchmark still uses that value. It is 5,000 now, because of the 30-order case: results of that size are left alone by default. The threshold counts estimated tokens (characters divided by 3), which is about half the real count for JSON like this, so 5,000 is close to 7,500 real tokens.
+
+Limits of these figures: one run per case, so times are indicative; the data is generated; cost is what each model call reported, at list prices.
+
+To get these figures yourself, see [Development](#development).
 
 ## When a result is left alone
 
 The model gets the original result, untouched, when:
 
-- it is at or below the size threshold (2,000 tokens by default),
-- it is not a JSON object or array (plain text, a stack trace, a single number),
+- it is text at or below the size threshold (5,000 tokens by default),
+- it is text that is not a JSON object or array (plain text, a stack trace, a single number),
 - its schema would not be small enough compared to the data (more than half its size by default),
 - the tool failed,
-- it holds something other than one piece of text, like an image,
 - it is the output of `run_script` itself.
+
+Files are always saved, whatever their size, unless they are images and you set `storeImages` to `false`.
 
 If anything goes wrong inside shapemode, the model also gets the original result. A tool call that succeeded never fails because of it.
 
@@ -88,64 +170,209 @@ const agent = createAgent({
 
 Your tools stay as they are. The middleware looks at what they return and adds the `run_script` tool to the agent.
 
-It handles tools that return text and tools that return a list with a single piece of text, which is what most MCP tools do.
+A tool answers with text, or with a list of pieces (text, images, files), which is what MCP tools do. The middleware handles:
+
+- **Text**, and a list holding a single piece of text: replaced by a schema when it is large JSON. It is saved under the id of the tool call, `tool-results/<tool call id>`.
+- **Files in a list**: every piece that holds its content is saved and replaced, where it was, by its description. One file is saved as `tool-results/<tool call id>`, several as `tool-results/<tool call id>/1`, `/2`, and so on. The other pieces stay as they are.
+
+A file is recognised in LangChain's standard formats (base64 text or bytes) and in the formats of Anthropic (`image` and `document` with a `source`) and OpenAI (`image_url`, `file`, and their Responses API forms, holding a `data:` URL), since a tool written for one provider answers in that provider's format.
+
+A piece that only points to a file (a URL, the id of a file kept by a provider) is left alone: there is no content to save.
 
 ## Options
 
 Every option is optional.
 
-| Option           | Default                | What it does                                                           |
-| ---------------- | ---------------------- | ---------------------------------------------------------------------- |
-| `threshold`      | `2000`                 | Results at or below this many tokens are returned as they are.         |
-| `maxRatio`       | `0.5`                  | The schema is used only if its size is at most this share of the data. |
-| `estimateTokens` | text length / 3        | Token counter. Pass your own for accurate counts.                      |
-| `toolName`       | `"run_script"`         | Name of the script tool, in case it clashes with one of yours.         |
-| `store`          | in memory              | Where large results are kept.                                          |
-| `sandbox`        | in process, unsafe     | Runs the scripts. Replace the default before production.               |
-| `sandboxLimits`  | `{ timeoutMs: 30000 }` | Limits passed to the sandbox: `timeoutMs` and `memoryBytes`.           |
+| Option           | Default               | What it does                                                                     |
+| ---------------- | --------------------- | -------------------------------------------------------------------------------- |
+| `threshold`      | `5000`                | Text results at or below this many tokens are returned as they are.              |
+| `maxRatio`       | `0.5`                 | The schema is used only if its size is at most this share of the data.           |
+| `estimateTokens` | text length / 3       | Token counter. Pass your own for accurate counts.                                |
+| `toolName`       | `"run_script"`        | Name of the script tool, in case it clashes with one of yours.                   |
+| `storeImages`    | `true`                | Set it to `false` to leave images in the result, for a model that looks at them. |
+| `fileSystem`     | in memory             | Where files are kept: tool results and what scripts write.                       |
+| `sandbox`        | QuickJS (WebAssembly) | Runs the scripts, isolated from your process.                                    |
 
-### Store
+The limits of a script (`timeoutMs`, `memoryBytes`) are not an option: they are given to the sandbox when it is built, `new QuickJSSandbox(fileSystem, { timeoutMs, memoryBytes })`, and a sandbox is built on the file system `ShapeMode` uses. A sandbox built on another one won't find the results.
 
-The default store keeps results in memory for the life of the process and never frees them. For anything long-running, provide your own:
+`QuickJSSandbox` and `InMemoryFileSystem` are not exported from the package yet. Until they are, the defaults apply (30 seconds, no memory cap) unless you write your own [sandbox](#sandbox).
+
+### Files
+
+A script works on files. They are kept by the [file system](#file-system) you configured, memory by default: a script never touches your disk.
+
+| Folder         | What it holds                                      | A script can        |
+| -------------- | -------------------------------------------------- | ------------------- |
+| `tool-results` | What tools returned: large JSON results and files. | read                |
+| `scratch`      | Whatever scripts save for later scripts.           | read, write, delete |
+
+```js
+const invoices = JSON.parse(await fs.readFile("tool-results/call_1", "utf8"))
+const open = invoices.filter((invoice) => invoice.status === "open")
+await fs.writeFile("scratch/reports/open.json", JSON.stringify(open))
+return open.length
+```
+
+A later script can read `scratch/reports/open.json` without going through the 500 invoices again.
+
+`fs` works as Node's does, with the calls a script needs, all asynchronous:
+
+| Call                                  | What it does                                                          |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| `fs.readFile(path, encoding?)`        | The content of a file: a `Buffer`, or text when an encoding is given. |
+| `fs.writeFile(path, data, encoding?)` | Creates a file in `scratch`, or replaces it. `data` is text or bytes. |
+| `fs.createReadStream(path, options?)` | Reads a file in chunks. See [Large files](#large-files).              |
+| `fs.readdir(path)`                    | The names in a folder. `/` lists the two top folders.                 |
+| `fs.stat(path)`                       | `{ size }`, in bytes.                                                 |
+| `fs.unlink(path)`                     | Deletes a file of `scratch`.                                          |
+
+- **Encodings** are `"utf8"` (or `"utf-8"`) and `"base64"`, given as a string or as `{ encoding }`. As in Node, `readFile` without an encoding gives a `Buffer`, and a string is written as UTF-8.
+- **`Buffer`** is a `Uint8Array` with `toString(encoding)`, plus `Buffer.from`, `Buffer.concat` and `Buffer.isBuffer`. That is why `JSON.parse(await fs.readFile(path))` works without an encoding. It is not all of Node's `Buffer`.
+- **Node's habits** are met: `require("fs")`, `require("fs/promises")` and `fs.promises` all give this same `fs`. The synchronous calls can't exist: `fs.readFileSync` and the others fail with a message that names the call to use instead.
+- **Paths** can be written with or without a leading slash, and subfolders are created as needed. A path that leaves the two folders is refused, `..` included, and so is one that holds a backslash or a control character.
+- **`tool-results` is read-only**: a script can't change or delete what another script will read.
+- **`scratch` has no limit** on the size of a file or on the number of files. Files stay until a script deletes them, and every script on the same file system sees them.
+- **A mistake comes back as a script error** the model can fix: `No such file: tool-results/nope.`, `tool-results is read-only: use scratch instead.`, `tool-results/call_3 is not UTF-8 text: read it without an encoding, or with "base64".`
+
+One difference with Node: reading a file that is not text with `"utf8"` is an error, where Node gives unreadable text.
+
+A script has no libraries, so it can copy, cut or re-encode an image or a PDF, but it can't look inside one. Text files such as CSV are where files are the most useful today.
+
+### Large files
+
+A script can't hold a file bigger than its memory. `fs.createReadStream` reads it in chunks, with Node's options:
+
+```js
+let lines = 0
+for await (const chunk of fs.createReadStream("tool-results/call_3", { encoding: "utf8" })) {
+  lines += chunk.split("\n").length - 1
+}
+return lines
+```
+
+| Option          | Default    | What it does                                                              |
+| --------------- | ---------- | ------------------------------------------------------------------------- |
+| `encoding`      | none       | `"utf8"` or `"base64"` for text chunks. Without it, chunks are `Buffer`s. |
+| `start`, `end`  | whole file | The bytes to read, counted from 0. `end` is included.                     |
+| `highWaterMark` | `65536`    | The size of a chunk, in bytes.                                            |
+
+- A text chunk never ends in the middle of a character.
+- The stream also has `on("data" | "end" | "error" | "close")`, `setEncoding` and `destroy`. It has no `pipe`.
+- Text is decoded inside the sandbox, at about 10 MB per second.
+- There is no write stream: a file is written in one go.
+
+### File system
+
+The default file system keeps everything in memory for the life of the process and never frees it. For anything long-running, provide your own:
 
 ```ts
-import type { Store } from "shapemode"
+import type { FileSystem } from "shapemode"
 
-const store: Store = {
-  async set(key, value) {
-    await redis.set(key, value, { EX: 3600 })
+const fileSystem: FileSystem = {
+  resultsDir: "tool-results",
+  writeDir: "scratch",
+
+  async readFile(path) {
+    // Resolves to a Uint8Array. Rejects when there is no such file.
   },
-  async get(key) {
-    return (await redis.get(key)) ?? undefined
+  createReadStream(path, { start, end } = {}) {
+    // Returns an async iterable of Uint8Array: the bytes from start to end, end included.
   },
+  async writeFile(path, content) {
+    // content is a string (to store as UTF-8) or a Uint8Array.
+  },
+  async readdir(path) {
+    // The names a directory holds directly, files and directories.
+  },
+  async stat(path) {
+    // { size }, in bytes.
+  },
+  async unlink(path) {},
 }
 ```
 
-`get` resolves to `undefined` when nothing is stored under the key. The model is then told the result may have expired and that it should call the original tool again.
+- **It only stores.** The rules a script lives by (read-only results, the two folders) are applied before it is called.
+- **Paths are clean when they reach it**: no slash at either end, no `.`, no `..`, no backslash, no control character, and always under `resultsDir` or `writeDir`, as in `tool-results/call_1` or `scratch/reports/open.json`. A path is a literal name: never use it as a pattern (glob, SQL `LIKE`, Redis `KEYS`).
+- **A file is bytes.** Text is given as a string for convenience and read back as its UTF-8 bytes.
+- **Errors are yours to word.** A missing file, or a call used on the wrong thing (a directory read as a file), must reject. The message goes to the model as it is, so it should say what is wrong and what to do: `No such file: tool-results/call_1. It may have expired: call the original tool again.`
+- **`writeDir` is optional.** Without it, scripts can only read.
+- **`createReadStream` is called once per chunk** a script reads, with the range of that chunk. On S3, that is one ranged request per chunk.
+
+To give each agent run its own folder in a shared store (`<run id>/tool-results`, `<run id>/scratch`), keep the two directory names as they are and add the prefix inside your implementation. The paths it receives can't escape it.
 
 ### Sandbox
 
-The default sandbox evaluates scripts in the same process as your agent. It is there so the library works out of the box, and it will be replaced by QuickJS.
+Scripts are written by a model that has just read data you may not control, so a tool result can talk the model into writing a harmful one. That is why they never run in your process.
 
-It is not a security boundary. A script can read `process.env`, import modules and reach the network. A script stuck in a synchronous loop freezes the process, the timeout only stops shapemode from waiting, and the memory cap is ignored.
+The default sandbox runs each script in [QuickJS](https://bellard.org/quickjs/), a small JavaScript engine compiled to WebAssembly:
 
-Scripts are written by a model that has just read data you may not control, so a tool result can talk the model into writing a harmful one. For anything beyond a trusted setup, provide a real isolate (QuickJS, `isolated-vm`, a separate process):
+- A script sees the JavaScript language, `console`, `fs`, `Buffer` and `jq`. There is no `process`, no network, no module other than `fs` and no timers: a script that calls `setTimeout` or `setInterval` fails with a `runtime` error, `'setTimeout' is not defined`, which the model sees and can correct.
+- Every script gets a new VM, thrown away afterwards. Nothing is shared between two scripts, apart from the files.
+- `timeoutMs` (30 seconds by default) stops a script wherever it is, a `while (true) {}` included. A `try/catch` in the script can't hold it back.
+- `memoryBytes` caps the memory of the whole VM. Running out ends the script. The cap is rounded up to 16 MiB, the size of an empty VM, and it never exceeds 512 MiB, which is also what applies when you set no cap. Memory grows in steps, so a script can be stopped a little before the cap.
+- A script that awaits something that can never happen is reported right away instead of waiting for the timeout.
 
-```ts
-import type { Sandbox } from "shapemode"
+What a script returns decides what the model gets:
 
-const sandbox: Sandbox = {
-  async run({ code, getData, limits }) {
-    // `code` is the body of an async function and must return a JSON value.
-    // Expose `get_data(id)` to it (the name is exported as GET_DATA_FUNCTION_NAME):
-    // call `getData(id)` and parse the JSON text inside the isolate.
-    // Respect `limits.timeoutMs` and `limits.memoryBytes`.
-    return { ok: true, json: "42", logs: [] }
-  },
-}
+| The script returns                   | The model gets                                                      |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| Text                                 | The text as it is, with no quotes added.                            |
+| A number, a list, an object          | The value as JSON.                                                  |
+| Nothing                              | What the script printed, or a sentence saying nothing was returned. |
+| Bytes, a function, a circular object | A `not_serializable` error.                                         |
+
+Whatever the script printed with `console` follows the output. When a script fails, the model gets the kind of failure, the line of the script and the message:
+
+```
+Script failed (runtime, line 3): cannot read property 'length' of null
+
+Logs:
+[log] rows [1,2]
 ```
 
-A failing script is reported, not thrown: return `{ ok: false, error: { kind, message }, logs }`. The message goes to the model so it can fix its code.
+A syntax error and an error thrown while the script runs have a line. A timeout, a memory failure and a thrown value that is not an error don't. Logs are not truncated: a script that prints a whole result sends it all back to the model.
+
+The script runs on the same thread as your agent: a script that computes for 10 seconds keeps the event loop busy for 10 seconds. Lower `timeoutMs` if that matters to you.
+
+To run scripts somewhere else (`isolated-vm`, a separate process, a remote service), extend `Sandbox`:
+
+```ts
+import { Sandbox, type SandboxInput, type SandboxResult } from "shapemode"
+
+class MySandbox extends Sandbox {
+  async run({ code }: SandboxInput): Promise<SandboxResult> {
+    // `code` is the body of an async function.
+    // Give it `fs` and `jq`, and answer every call it makes with:
+    //   await this.callFeature("readFile", [path, encoding])
+    // Respect this.timeoutMs and this.memoryBytes.
+    return { ok: true, result: "42", logs: [] }
+  }
+}
+
+const sandbox = new MySandbox(fileSystem, { timeoutMs: 5000 })
+```
+
+- **`callFeature` is where the rules are**: it checks the arguments, keeps paths inside the two folders, keeps `tool-results` read-only and handles encodings. Never give a script the file system itself.
+- **Its calls** are `readFile`, `writeFile`, `read` (a range of bytes, behind `createReadStream`), `readdir`, `stat`, `unlink` and `jq`. It answers with text, with bytes for a file read without an encoding, or with nothing. `readdir`, `stat` and `jq` answer with JSON text to parse for the script.
+- **A failing script is reported, not thrown**: return `{ ok: false, error: { kind, message, line }, logs }`. The message goes to the model so it can fix its code, with the line when you know it (the first line of the script is 1). `this.failures` holds the errors every sandbox words the same way: timeout, out of memory, a value that can't be returned.
+- **`result`** is what the script returned: a string as it is, anything else as JSON text, `undefined` for nothing.
+
+### Filtering with jq
+
+A script can run a [jq](https://jqlang.org) filter over a JSON file, in either folder. Only what the filter keeps enters the sandbox:
+
+```js
+const open = await jq(path, '[.[] | select(.status == "open") | {id, total}]')
+```
+
+The filter must produce exactly one value, so a stream has to be wrapped in `[ ]`. A filter that fails is reported to the model like any script error.
+
+A filter is contained like a script is:
+
+- Every filter runs in its own worker thread, which is terminated when the filter is done or after 30 seconds. A filter that loops forever is stopped there, and it doesn't block the event loop meanwhile.
+- jq is compiled to WebAssembly: a filter can't read your files, your environment variables or the network.
+- jq's memory stops at 256 MiB, where the filter fails with an error. jq needs about ten times the size of a file, so a file above roughly 25 MB can't be filtered. Use `fs.createReadStream` for those.
+- Four filters run at once at most. A script that starts more gets an error for the extra ones.
 
 ## Use it without LangChain
 
@@ -156,18 +383,23 @@ import { ShapeMode } from "shapemode"
 
 const shapeMode = new ShapeMode()
 
-// After each tool call:
-const outcome = await shapeMode.handleToolResult(toolResultText)
+// After each tool call that returns text. The id names the file: a tool call id does well.
+const outcome = await shapeMode.handleToolResult(id, toolResultText)
 // outcome.content is what the model should receive.
 // outcome.shaped says whether it is the schema or the original result,
 // and outcome.reason says why when it is the original.
+
+// After each tool call that returns a file:
+const stored = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "application/pdf" })
+// When stored.stored is true, stored.content is what the model should receive in place of the file.
+// Otherwise, give the model the file as the tool returned it.
 
 // Create a tool in your framework from shapeMode.runScriptToolDefinition
 // (name, description, zod schema), and use this as its handler:
 const output = await shapeMode.runScript({ code })
 ```
 
-Use one `ShapeMode` instance per agent. Both methods must share the same store.
+Use one `ShapeMode` instance per agent: the three methods must share the same file system.
 
 ## Why not code mode?
 
@@ -179,21 +411,30 @@ It also leaves your agent as it is: normal tool calling, plus one tool.
 
 ## Limitations
 
-- The default sandbox is not isolated. See [Sandbox](#sandbox) before using it on tools you don't control.
+- A running script blocks the event loop until it finishes or hits its timeout. See [Sandbox](#sandbox).
 - A large result costs one more model call, since the model has to write a script before it can answer.
 - A long string inside JSON (`{ "biography": "…" }`) is described as `"type": "string"`. The model has to fetch it with a script to read it.
 - The schema says nothing about values: no counts, no enums, no samples.
-- The in-memory store grows until the process stops.
+- The in-memory file system grows until the process stops.
+- A script has no libraries: it can't parse a PDF or decode an image.
+- A stored image is no longer seen by a model that looks at images, unless `storeImages` is `false`.
+- Files are written in one go: there is no write stream.
 
 ## Roadmap
 
-- [ ] QuickJS sandbox as the default, with a memory cap and a timeout that really stops the script, in place of the in-process one
+- [x] QuickJS sandbox as the default, with a memory cap and a timeout that really stops the script, in place of the in-process one
 - [ ] Preview of long strings next to the schema
 - [ ] Counts, enums and samples in the schema
-- [ ] Store lifetime: expiry, delete, size bound, one scope per conversation. Later, the agent may decide what to keep
+- [x] A file system for scripts: results in `tool-results`, their own files in `scratch`
+- [x] Files returned by tools (images, PDF, CSV) saved as bytes, with their path, type and size given to the model
+- [x] Node-like `fs`: encodings, `Buffer`, `createReadStream` for files too large to load
+- [ ] Export `InMemoryFileSystem` and `QuickJSSandbox`, so limits can be set without writing a sandbox
+- [x] Files in the formats of Anthropic and OpenAI, read by code shared between adapters
+- [ ] Adapters for the Anthropic and OpenAI SDKs
+- [ ] File lifetime: expiry, size bound, one scope per conversation. Later, the agent may decide what to keep
 - [ ] Options validation
-- [ ] Script logs and error line returned to the model
-- [ ] `onError` hook: today the LangChain middleware falls back to the original result without telling anyone, even when the store is down
+- [x] Script logs and error line returned to the model
+- [ ] `onError` hook: today the LangChain middleware falls back to the original result without telling anyone, even when the file system is down
 - [ ] Never return a schema that is larger than the original result (possible today with a very low `threshold`, since the hint and id are not counted)
 - [ ] Schema built from a sample of very large arrays
 - [ ] Reuse of scripts on results with the same shape
@@ -214,11 +455,37 @@ pnpm lint
 pnpm typecheck
 ```
 
+Unit tests, with coverage, which must stay at 100%. The commit hook runs this:
+
 ```bash
 pnpm test:coverage
 ```
 
-Coverage must stay at 100%.
+Unit tests alone:
+
+```bash
+pnpm test:unit
+```
+
+Integration tests. They run a real agent with and without shapemode, check its answers, and print the time, the tokens and the cost of both:
+
+```bash
+pnpm test:integration
+```
+
+They need `ANTHROPIC_API_KEY`, in the environment or in a `.env` file, and are skipped without it. One run costs about $0.60 on the default model, `claude-opus-5-5`. Set `SHAPEMODE_TEST_MODEL` to use another one.
+
+Both:
+
+```bash
+pnpm test
+```
+
+The benchmark behind [Measured with a real agent](#measured-with-a-real-agent). It runs eleven cases with and without shapemode on Opus and Sonnet, and prints the tables. It needs the same key and costs about $3.50. `SHAPEMODE_BENCHMARK_MODELS` picks the models:
+
+```bash
+pnpm benchmark
+```
 
 ## License
 

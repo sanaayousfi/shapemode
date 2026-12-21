@@ -1,17 +1,17 @@
-/**
- * The public surface of the core. Everything else in this folder is an implementation detail
- * and can change without notice.
- */
-export { GET_DATA_FUNCTION_NAME, type RunScriptToolDefinition } from "./runScriptToolDefinition.js"
-export { ShapeMode } from "./ShapeMode.js"
+export type { FileSystem } from "./FileSystem/types.js"
+export type { RunScriptToolDefinition } from "./runScriptToolDefinition.js"
+export { Sandbox } from "./Sandbox/Sandbox.js"
 export type {
-  RunScriptInput,
-  Sandbox,
+  Encoding,
   SandboxError,
   SandboxInput,
   SandboxLimits,
   SandboxResult,
+} from "./Sandbox/types.js"
+export { ShapeMode } from "./ShapeMode.js"
+export type {
   ShapeModeOptions,
-  Store,
+  ToolFile,
+  ToolFileOutcome,
   ToolResultOutcome,
 } from "./types.js"
