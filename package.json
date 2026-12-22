@@ -9,6 +9,11 @@
     "tool-calling",
     "langchain",
     "langgraph",
+    "ai-sdk",
+    "vercel",
+    "openai",
+    "anthropic",
+    "bedrock",
     "json-schema",
     "tokens"
   ],
@@ -32,9 +37,37 @@
       "types": "./dist/core/index.d.ts",
       "default": "./dist/core/index.js"
     },
+    "./ai-sdk": {
+      "types": "./dist/ai-sdk/index.d.ts",
+      "default": "./dist/ai-sdk/index.js"
+    },
+    "./anthropic": {
+      "types": "./dist/anthropic/index.d.ts",
+      "default": "./dist/anthropic/index.js"
+    },
+    "./bedrock": {
+      "types": "./dist/bedrock/index.d.ts",
+      "default": "./dist/bedrock/index.js"
+    },
+    "./bedrock-agents": {
+      "types": "./dist/bedrock-agents/index.d.ts",
+      "default": "./dist/bedrock-agents/index.js"
+    },
+    "./claude-agent-sdk": {
+      "types": "./dist/claude-agent-sdk/index.d.ts",
+      "default": "./dist/claude-agent-sdk/index.js"
+    },
     "./langchain": {
       "types": "./dist/langchain/index.d.ts",
       "default": "./dist/langchain/index.js"
+    },
+    "./openai": {
+      "types": "./dist/openai/index.d.ts",
+      "default": "./dist/openai/index.js"
+    },
+    "./openai-agents": {
+      "types": "./dist/openai-agents/index.d.ts",
+      "default": "./dist/openai-agents/index.js"
     }
   },
   "scripts": {
@@ -52,25 +85,60 @@
     "prepublishOnly": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.353",
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@aws-sdk/client-bedrock-agent-runtime": "^3.1194.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1194.0",
     "@biomejs/biome": "^2.6.11",
     "@langchain/anthropic": "^1.6.10",
     "@langchain/core": "^1.5.6",
     "@langchain/langgraph": "^1.8.1",
+    "@openai/agents": "^0.24.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
+    "ai": "^7.1.16",
     "langchain": "^1.6.12",
+    "openai": "^7.80.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
   "peerDependencies": {
+    "@anthropic-ai/claude-agent-sdk": ">=0.3.0 <1",
+    "@anthropic-ai/sdk": "^1.0.0",
+    "@aws-sdk/client-bedrock-agent-runtime": "^3.0.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.0.0",
     "@langchain/core": "^1.0.0",
-    "langchain": "^1.0.0"
+    "@openai/agents": ">=0.24.0 <1",
+    "ai": "^7.0.0",
+    "langchain": "^1.0.0",
+    "openai": "^7.0.0"
   },
   "peerDependenciesMeta": {
+    "@anthropic-ai/claude-agent-sdk": {
+      "optional": true
+    },
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
+    "@aws-sdk/client-bedrock-agent-runtime": {
+      "optional": true
+    },
+    "@aws-sdk/client-bedrock-runtime": {
+      "optional": true
+    },
     "@langchain/core": {
       "optional": true
     },
+    "@openai/agents": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    },
     "langchain": {
+      "optional": true
+    },
+    "openai": {
       "optional": true
     }
   },

@@ -181,6 +181,314 @@ A file is recognised in LangChain's standard formats (base64 text or bytes) and 
 
 A piece that only points to a file (a URL, the id of a file kept by a provider) is left alone: there is no content to save.
 
+## Usage with the Vercel AI SDK
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
+```bash
+pnpm add shapemode ai
+```
+
+```ts
+import { generateText, isStepCount } from "ai"
+import { shapeModeTools } from "shapemode/ai-sdk"
+
+const result = await generateText({
+  model,
+  tools: shapeModeTools({ searchInvoices, listCustomers }),
+  stopWhen: isStepCount(10),
+  prompt: "How many invoices are open?",
+})
+```
+
+`shapeModeTools` gives back your tools, plus the `run_script` tool. It works through `toModelOutput`, which decides what the model receives for a tool result. So the model gets the schema, and your code still gets what the tool returned, whole: in `toolResults`, in the stream and in the UI. A tool that has its own `toModelOutput` keeps it: shapemode looks at what it gives, text, JSON or a list of parts with files.
+
+The AI SDK calls `toModelOutput` each time it builds messages for the model, with `convertToModelMessages` as well: pass it the same tools, and use a [file system](#file-system) that lasts as long as the conversation.
+
+It takes the same [options](#options), or a `ShapeMode`. To keep conversations apart in one store, give each its scope: `shapeModeTools(tools, shapeMode.scope(chatId))`.
+
+## Usage with the OpenAI SDK
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
+```bash
+pnpm add shapemode openai
+```
+
+The OpenAI SDK has no agent: you write the loop that calls the model and runs the tools. `OpenAIShapeMode` gives you the `run_script` tool to pass in `tools`, and builds the message that answers each tool call.
+
+Here is a whole loop with Chat Completions. `runMyTool` is your code: it runs one of your tools and returns its result as text.
+
+```ts
+import OpenAI from "openai"
+import { OpenAIShapeMode } from "shapemode/openai"
+
+const client = new OpenAI()
+const shapeMode = new OpenAIShapeMode()
+
+const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+  { role: "user", content: "How many invoices are open?" },
+]
+
+while (true) {
+  const completion = await client.chat.completions.create({
+    model,
+    messages,
+    tools: [...tools, shapeMode.chatTool],
+  })
+
+  const message = completion.choices[0].message
+  messages.push(message)
+
+  // No tool call: the model has answered.
+  if (!message.tool_calls?.length) {
+    console.log(message.content)
+    break
+  }
+
+  for (const toolCall of message.tool_calls) {
+    // A call to one of your tools is given to your function, and its result goes through shapemode.
+    // A call to run_script is answered for you: your function is not called.
+    messages.push(await shapeMode.handleToolCall(toolCall, (call) => runMyTool(call)))
+  }
+}
+```
+
+The same loop with the Responses API:
+
+```ts
+const input: OpenAI.Responses.ResponseInput = [{ role: "user", content: "How many invoices are open?" }]
+
+while (true) {
+  const response = await client.responses.create({
+    model,
+    input,
+    tools: [...tools, shapeMode.responsesTool],
+  })
+  input.push(...response.output)
+
+  const calls = response.output.filter((item) => item.type === "function_call")
+  if (calls.length === 0) {
+    console.log(response.output_text)
+    break
+  }
+
+  for (const call of calls) {
+    input.push(await shapeMode.handleFunctionCall(call, (functionCall) => runMyTool(functionCall)))
+  }
+}
+```
+
+There, a tool can also answer with files (`input_image`, `input_file`, holding a `data:` URL): they are saved and replaced by their description.
+
+If you build the messages yourself, pass them through `handleToolMessage` or `handleFunctionCallOutput`.
+
+## Usage with the OpenAI Agents SDK
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
+```bash
+pnpm add shapemode @openai/agents
+```
+
+```ts
+import { Agent, run } from "@openai/agents"
+import { shapeModeTools } from "shapemode/openai-agents"
+
+const agent = new Agent({
+  name: "Billing",
+  instructions: "You answer questions about invoices.",
+  tools: shapeModeTools([searchInvoices, listCustomers]),
+})
+
+const result = await run(agent, "How many invoices are open?")
+```
+
+`shapeModeTools` gives back your tools, plus the `run_script` tool. The SDK runs the loop: a function tool that returns a large result gives its schema instead. A tool returns text, any value (the SDK sends it as JSON), or blocks (`text`, `image`, `file`): an image or a file that holds its content is saved and replaced by its description.
+
+Some tools are left as they are:
+
+- Hosted tools (web search, file search...): they run at OpenAI, and their results never come back to your code.
+- A tool with an `outputSchema`: a schema in place of its result would not match it.
+- The tools of `mcpServers`: the agent loads them itself. To shape them, load them and pass them to `shapeModeTools`.
+
+It takes the same [options](#options), or a `ShapeMode`. To keep conversations apart in one store, give each its scope: `shapeModeTools(tools, shapeMode.scope(conversationId))`.
+
+## Usage with the Anthropic SDK
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
+```bash
+pnpm add shapemode @anthropic-ai/sdk
+```
+
+```ts
+import { AnthropicShapeMode } from "shapemode/anthropic"
+
+const shapeMode = new AnthropicShapeMode()
+
+const response = await client.messages.create({
+  model,
+  max_tokens: 4096,
+  messages,
+  tools: [...tools, shapeMode.tool],
+})
+
+const results = []
+for (const block of response.content) {
+  if (block.type === "tool_use") {
+    // Your function runs your tool and returns its result. A call to run_script is answered for you.
+    results.push(await shapeMode.handleToolUse(block, (toolUse) => runMyTool(toolUse.name, toolUse.input)))
+  }
+}
+messages.push({ role: "assistant", content: response.content }, { role: "user", content: results })
+```
+
+A tool returns text, or a list of blocks: an `image` or a `document` that holds its content is saved and replaced by its description.
+
+If you build the `tool_result` blocks yourself, pass them through `handleToolResult`. One with `is_error` is left alone.
+
+## Usage with the Claude Agent SDK
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
+```bash
+pnpm add shapemode @anthropic-ai/claude-agent-sdk
+```
+
+```ts
+import { query } from "@anthropic-ai/claude-agent-sdk"
+import { ClaudeAgentShapeMode } from "shapemode/claude-agent-sdk"
+
+const shapeMode = new ClaudeAgentShapeMode()
+
+for await (const message of query({
+  prompt: "How many invoices are open?",
+  options: shapeMode.options({ mcpServers: { billing } }),
+})) {
+  if (message.type === "result") {
+    console.log(message.result)
+  }
+}
+```
+
+`shapeMode.options` gives back your options with three things added, which you can also pass yourself:
+
+- `shapeMode.mcpServer`, in `mcpServers` under the name `shapemode`: an MCP server that holds the script tool. The agent knows it as `mcp__shapemode__run_script`.
+- `shapeMode.hook`, in `hooks.PostToolUse`: it looks at what every MCP tool returns, and gives the model the schema of a large result, or the description of a file (an `image`, an `audio`, a `resource` that holds its content).
+- `shapeMode.toolName`, in `allowedTools`: the agent runs scripts without asking.
+
+The tools you define with `tool()` and `createSdkMcpServer()` are MCP tools, like the ones of any MCP server you connect: they are all covered. The built-in tools (Read, Bash, Grep...) are left alone.
+
+Use one instance per conversation, or `shapeMode.scope(conversationId)` to keep conversations apart in one store.
+
+## Usage with AWS Bedrock
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
+```bash
+pnpm add shapemode @aws-sdk/client-bedrock-runtime
+```
+
+This is for the Converse API.
+
+```ts
+import { ConverseCommand } from "@aws-sdk/client-bedrock-runtime"
+import { BedrockShapeMode } from "shapemode/bedrock"
+
+const shapeMode = new BedrockShapeMode()
+
+const response = await client.send(
+  new ConverseCommand({ modelId, messages, toolConfig: { tools: [...tools, shapeMode.tool] } }),
+)
+
+const results = []
+for (const block of response.output?.message?.content ?? []) {
+  if (block.toolUse) {
+    // Your function runs your tool and returns its result. A call to run_script is answered for you.
+    results.push(await shapeMode.handleToolUse(block.toolUse, (toolUse) => runMyTool(toolUse)))
+  }
+}
+messages.push(response.output.message, { role: "user", content: results })
+```
+
+A tool returns a list of blocks. A large `text` or `json` block is replaced by a `text` block that holds its schema. An `image`, a `video` or a `document` that holds its bytes is saved and replaced by its description.
+
+If you build the `toolResult` blocks yourself, pass them through `handleToolResult`. One with the `error` status is left alone.
+
+## Usage with Bedrock Agents
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
+```bash
+pnpm add shapemode @aws-sdk/client-bedrock-agent-runtime
+```
+
+A Bedrock agent runs its own loop, at AWS. shapemode can only see the tool calls the agent hands back to your code, which is called return of control. What a Lambda function returns goes straight to the agent.
+
+`BedrockAgentsShapeMode` gives you an action group that holds the `run_script` function, set to return control, and answers what the agent hands back. Here is a whole loop with an inline agent. `runMyTool` is your code: it runs one of your tools and returns its result as text.
+
+```ts
+import { BedrockAgentRuntimeClient, InvokeInlineAgentCommand } from "@aws-sdk/client-bedrock-agent-runtime"
+import { BedrockAgentsShapeMode } from "shapemode/bedrock-agents"
+
+const client = new BedrockAgentRuntimeClient()
+// One scope per session: each conversation has its own files.
+const shapeMode = new BedrockAgentsShapeMode().scope(sessionId)
+
+let inputText: string | undefined = "How many invoices are open?"
+let sessionState = undefined
+
+while (true) {
+  const response = await client.send(
+    new InvokeInlineAgentCommand({
+      sessionId,
+      foundationModel,
+      instruction: `${instruction}\n\n${shapeMode.instructions}`,
+      actionGroups: [...actionGroups, shapeMode.actionGroup],
+      inputText,
+      inlineSessionState: sessionState,
+    }),
+  )
+
+  let returnControl
+  for await (const event of response.completion ?? []) {
+    if (event.chunk?.bytes) {
+      process.stdout.write(new TextDecoder().decode(event.chunk.bytes))
+    }
+    returnControl ??= event.returnControl
+  }
+
+  // The agent handed nothing back: it has answered.
+  if (!returnControl) {
+    break
+  }
+
+  // A call to one of your tools is given to your function, and its result goes through shapemode.
+  // A call to run_script is answered for you: your function is not called.
+  sessionState = await shapeMode.handleReturnControl(returnControl, (input) => runMyTool(input))
+  inputText = undefined
+}
+```
+
+With an agent you created (`InvokeAgentCommand`), add an action group with the fields of `shapeMode.actionGroup` to it, and send the results back in `sessionState`.
+
+Things to know:
+
+- Bedrock limits the description of a function, so the `run_script` function only holds the start of how to write a script. The whole of it is in `shapeMode.instructions`: add it to the instruction of your agent.
+- A call has no id of its own. A result is saved under the id of the invocation, `tool-results/<invocation id>`, followed by its position when the agent hands back several calls: `tool-results/<invocation id>-2`.
+- Your function returns a text, or the whole result as Bedrock takes it (`{ functionResult }` or `{ apiResult }`) when you need to set more than its text. A result with a `responseState` reports a failure: it is left alone.
+- Only text bodies are looked at. Images in a result stay as they are.
+
+### What the loop adapters share
+
+This is for the OpenAI SDK, the Anthropic SDK, Bedrock and Bedrock Agents, where the loop is yours.
+
+- They take the same [options](#options), or a `ShapeMode`.
+- Results are saved under the id of the tool call, as with LangChain: `tool-results/<id>`, and `tool-results/<id>/1`, `/2`... for several files.
+- When your function throws, the error is yours to handle: nothing is caught.
+- One instance keeps all its files together. To serve several conversations from one store, use `shapeMode.scope(conversationId)`: it is the same adapter, working on the files of that conversation only.
+
 ## Options
 
 Every option is optional.
@@ -423,7 +731,7 @@ A filter is contained like a script is:
 - jq's memory stops at 256 MiB, where the filter fails with an error. jq needs about ten times the size of a file, so a file above roughly 25 MB can't be filtered. Use `fs.createReadStream` for those.
 - Four filters run at once at most, all scripts included. The others wait for their turn.
 
-## Use it without LangChain
+## Use it with another framework
 
 The core has no framework dependency.
 
@@ -479,7 +787,8 @@ It also leaves your agent as it is: normal tool calling, plus one tool.
 - [x] Node-like `fs`: encodings, `Buffer`, `createReadStream` for files too large to load
 - [x] Export `InMemoryFileSystem` and `QuickJSSandbox`, so limits can be set without writing a sandbox
 - [x] Files in the formats of Anthropic and OpenAI, read by code shared between adapters
-- [ ] Adapters for the Anthropic and OpenAI SDKs
+- [x] Adapters for the Vercel AI SDK, the OpenAI SDK and Agents SDK, the Anthropic SDK and Claude Agent SDK, AWS Bedrock and Bedrock Agents, in alpha
+- [ ] Take these adapters out of alpha: an integration test against the real API for each, the README examples run, the peer dependency ranges checked. For the Claude Agent SDK, that the agent takes the output the hook replaces. For Bedrock Agents, the limit on a function description and the return of control loop
 - [ ] File lifetime: expiry, size bound, one scope per conversation. Later, the agent may decide what to keep
 - [ ] Options validation
 - [x] Script logs and error line returned to the model
