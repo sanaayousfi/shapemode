@@ -4,7 +4,19 @@ import { ShapeMode } from "../../src/core/ShapeMode.js"
 
 describe("shapemode entry point", () => {
   it("exports exactly the public API", () => {
-    expect(Object.keys(core).sort()).toEqual(["Sandbox", "ShapeMode"])
+    expect(Object.keys(core).sort()).toEqual([
+      "AccessGate",
+      "FeatureSet",
+      "FileSystemError",
+      "InMemoryFileSystem",
+      "JqRunner",
+      "QuickJSSandbox",
+      "ScopedFileSystem",
+      "ShapeMode",
+      "jqFeature",
+      "resolveSandboxLimits",
+      "sandboxFailures",
+    ])
     expect(core.ShapeMode).toBe(ShapeMode)
   })
 })

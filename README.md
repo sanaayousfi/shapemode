@@ -145,7 +145,7 @@ The model gets the original result, untouched, when:
 - it is text that is not a JSON object or array (plain text, a stack trace, a single number),
 - its schema would not be small enough compared to the data (more than half its size by default),
 - the tool failed,
-- it is the output of `run_script` itself.
+- it is the output of `run_script` itself. That output is held to the same threshold: above it, the model gets the start of it and a note saying how large it was and to return less.
 
 Files are always saved, whatever their size, unless they are images and you set `storeImages` to `false`.
 
@@ -170,6 +170,8 @@ const agent = createAgent({
 
 Your tools stay as they are. The middleware looks at what they return and adds the `run_script` tool to the agent.
 
+Each thread (`configurable.thread_id`) gets its own files: a script only sees the results of its own conversation. Calls made without a thread id share one set of files, apart from the threads. This also holds for a `fileSystem` you pass: each thread's files are kept in a directory of their own inside `tool-results` and `scratch` (`tool-results/thread-<id>/…`, or `tool-results/no-thread/…`), and the model never sees that name.
+
 A tool answers with text, or with a list of pieces (text, images, files), which is what MCP tools do. The middleware handles:
 
 - **Text**, and a list holding a single piece of text: replaced by a schema when it is large JSON. It is saved under the id of the tool call, `tool-results/<tool call id>`.
@@ -183,19 +185,20 @@ A piece that only points to a file (a URL, the id of a file kept by a provider) 
 
 Every option is optional.
 
-| Option           | Default               | What it does                                                                     |
-| ---------------- | --------------------- | -------------------------------------------------------------------------------- |
-| `threshold`      | `5000`                | Text results at or below this many tokens are returned as they are.              |
-| `maxRatio`       | `0.5`                 | The schema is used only if its size is at most this share of the data.           |
-| `estimateTokens` | text length / 3       | Token counter. Pass your own for accurate counts.                                |
-| `toolName`       | `"run_script"`        | Name of the script tool, in case it clashes with one of yours.                   |
-| `storeImages`    | `true`                | Set it to `false` to leave images in the result, for a model that looks at them. |
-| `fileSystem`     | in memory             | Where files are kept: tool results and what scripts write.                       |
-| `sandbox`        | QuickJS (WebAssembly) | Runs the scripts, isolated from your process.                                    |
+| Option           | Default               | What it does                                                                                                        |
+| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `threshold`      | `5000`                | Text results at or below this many tokens are returned as they are. The output of a script is cut at the same size. |
+| `maxRatio`       | `0.5`                 | The schema is used only if its size is at most this share of the data.                                              |
+| `estimateTokens` | text length / 3       | Token counter. Pass your own for accurate counts.                                                                   |
+| `toolName`       | `"run_script"`        | Name of the script tool, in case it clashes with one of yours.                                                      |
+| `storeImages`    | `true`                | Set it to `false` to leave images in the result, for a model that looks at them.                                    |
+| `fileSystem`     | in memory             | Where files are kept: tool results and what scripts write.                                                          |
+| `sandbox`        | QuickJS (WebAssembly) | Runs the scripts, isolated from your process.                                                                       |
+| `features`       | none                  | Your own functions for scripts to call, on top of `fs` and `jq`. See [Adding a feature](#adding-a-feature).         |
 
-The limits of a script (`timeoutMs`, `memoryBytes`) are not an option: they are given to the sandbox when it is built, `new QuickJSSandbox(fileSystem, { timeoutMs, memoryBytes })`, and a sandbox is built on the file system `ShapeMode` uses. A sandbox built on another one won't find the results.
+The limits of a script (`timeoutMs`, `memoryBytes`) are given to the sandbox when it is built: `new ShapeMode({ sandbox: new QuickJSSandbox({ timeoutMs: 5000, memoryBytes: 64 * 1024 * 1024 }) })`. A sandbox holds no files: `ShapeMode` hands it its file system with every script, so there is nothing to keep in step, and one sandbox can serve several instances.
 
-`QuickJSSandbox` and `InMemoryFileSystem` are not exported from the package yet. Until they are, the defaults apply (30 seconds, no memory cap) unless you write your own [sandbox](#sandbox).
+`QuickJSSandbox`, `InMemoryFileSystem`, `ScopedFileSystem`, `FileSystemError`, `AccessGate`, `FeatureSet`, `JqRunner`, `jqFeature`, `resolveSandboxLimits` and `sandboxFailures` are exported from `shapemode`.
 
 ### Files
 
@@ -294,11 +297,11 @@ const fileSystem: FileSystem = {
 - **It only stores.** The rules a script lives by (read-only results, the two folders) are applied before it is called.
 - **Paths are clean when they reach it**: no slash at either end, no `.`, no `..`, no backslash, no control character, and always under `resultsDir` or `writeDir`, as in `tool-results/call_1` or `scratch/reports/open.json`. A path is a literal name: never use it as a pattern (glob, SQL `LIKE`, Redis `KEYS`).
 - **A file is bytes.** Text is given as a string for convenience and read back as its UTF-8 bytes.
-- **Errors are yours to word.** A missing file, or a call used on the wrong thing (a directory read as a file), must reject. The message goes to the model as it is, so it should say what is wrong and what to do: `No such file: tool-results/call_1. It may have expired: call the original tool again.`
+- **Errors say what is wrong, not how to say it.** A missing file, or a call used on the wrong thing (a directory read as a file), must reject with a `FileSystemError`: `new FileSystemError("ENOENT", path)` for what is not there, `"EISDIR"` for a directory used as a file, `"ENOTDIR"` for a file used as a directory. The model is then told in the same words whatever the file system: `No such file: tool-results/call_1. It may have expired: call the original tool again.` Any other error (the store is down) reaches the model with its own message.
 - **`writeDir` is optional.** Without it, scripts can only read.
 - **`createReadStream` is called once per chunk** a script reads, with the range of that chunk. On S3, that is one ranged request per chunk.
 
-To give each agent run its own folder in a shared store (`<run id>/tool-results`, `<run id>/scratch`), keep the two directory names as they are and add the prefix inside your implementation. The paths it receives can't escape it.
+To give each conversation its own files in a shared store, give each one a scope: `shapeMode.scope(conversationId)` is the same shape mode (settings, sandbox, features), working on the files of that scope only. They are kept in `tool-results/<scope>/…` and `scratch/<scope>/…`, and it sees no others. A scope is the name of a directory: no slash, no backslash, no control character. The LangChain middleware does this for each thread. Underneath, it wraps the file system in a `ScopedFileSystem`, which you can also use on its own: `new ScopedFileSystem(fileSystem, scope)`.
 
 ### Sandbox
 
@@ -311,6 +314,8 @@ The default sandbox runs each script in [QuickJS](https://bellard.org/quickjs/),
 - `timeoutMs` (30 seconds by default) stops a script wherever it is, a `while (true) {}` included. A `try/catch` in the script can't hold it back.
 - `memoryBytes` caps the memory of the whole VM. Running out ends the script. The cap is rounded up to 16 MiB, the size of an empty VM, and it never exceeds 512 MiB, which is also what applies when you set no cap. Memory grows in steps, so a script can be stopped a little before the cap.
 - A script that awaits something that can never happen is reported right away instead of waiting for the timeout.
+- A recursion that never ends is a `stack overflow` error in the script, which it can catch.
+- Four calls on files or to `jq` are answered at a time. A script can start more: they wait for their turn.
 
 What a script returns decides what the model gets:
 
@@ -330,32 +335,76 @@ Logs:
 [log] rows [1,2]
 ```
 
-A syntax error and an error thrown while the script runs have a line. A timeout, a memory failure and a thrown value that is not an error don't. Logs are not truncated: a script that prints a whole result sends it all back to the model.
+A syntax error and an error thrown while the script runs have a line. A timeout, a memory failure and a thrown value that is not an error don't. A script can print 100,000 characters at most: what comes after is dropped, and the last log says so. The output and the logs together are then cut at `threshold`.
 
 The script runs on the same thread as your agent: a script that computes for 10 seconds keeps the event loop busy for 10 seconds. Lower `timeoutMs` if that matters to you.
 
-To run scripts somewhere else (`isolated-vm`, a separate process, a remote service), extend `Sandbox`:
+To run scripts somewhere else (`isolated-vm`, a separate process, a remote service), implement `Sandbox`. It has one method:
 
 ```ts
-import { Sandbox, type SandboxInput, type SandboxResult } from "shapemode"
+import {
+  resolveSandboxLimits,
+  sandboxFailures,
+  type Sandbox,
+  type SandboxInput,
+  type SandboxLimits,
+  type SandboxResult,
+  type FeatureSet,
+} from "shapemode"
 
-class MySandbox extends Sandbox {
-  async run({ code }: SandboxInput): Promise<SandboxResult> {
+class MySandbox implements Sandbox {
+  private readonly limits: Required<SandboxLimits>
+
+  constructor(limits?: SandboxLimits) {
+    // 30 seconds and no memory cap, unless you say otherwise.
+    this.limits = resolveSandboxLimits(limits)
+  }
+
+  async run({ code }: SandboxInput, features: FeatureSet): Promise<SandboxResult> {
     // `code` is the body of an async function.
-    // Give it `fs` and `jq`, and answer every call it makes with:
-    //   await this.callFeature("readFile", [path, encoding])
-    // Respect this.timeoutMs and this.memoryBytes.
+    // Give it one function per entry of `features.list`, and answer every call with:
+    //   await features.call(feature.name, args)
+    // Respect this.limits.timeoutMs and this.limits.memoryBytes.
     return { ok: true, result: "42", logs: [] }
   }
 }
 
-const sandbox = new MySandbox(fileSystem, { timeoutMs: 5000 })
+const shapeMode = new ShapeMode({ sandbox: new MySandbox({ timeoutMs: 5000 }) })
 ```
 
-- **`callFeature` is where the rules are**: it checks the arguments, keeps paths inside the two folders, keeps `tool-results` read-only and handles encodings. Never give a script the file system itself.
-- **Its calls** are `readFile`, `writeFile`, `read` (a range of bytes, behind `createReadStream`), `readdir`, `stat`, `unlink` and `jq`. It answers with text, with bytes for a file read without an encoding, or with nothing. `readdir`, `stat` and `jq` answer with JSON text to parse for the script.
-- **A failing script is reported, not thrown**: return `{ ok: false, error: { kind, message, line }, logs }`. The message goes to the model so it can fix its code, with the line when you know it (the first line of the script is 1). `this.failures` holds the errors every sandbox words the same way: timeout, out of memory, a value that can't be returned.
+- **`features.call` is where the rules are**: the feature set comes with every script, built on the file system `ShapeMode` saves results in. It checks the arguments, keeps paths inside the two folders, keeps `tool-results` read-only and handles encodings. Never give a script the file system itself.
+- **Its calls** are listed in `features.list`: `readFile`, `writeFile`, `read` (a range of bytes, behind `createReadStream`), `readdir`, `stat`, `unlink`, `jq`, and the ones you added. A feature marked `global` is a function the script calls by its name; `fs` is yours to build from the others. A call answers with text, with bytes for a file read without an encoding, or with nothing. When the feature says `answersJson`, the text is JSON to parse for the script.
+- **A failing script is reported, not thrown**: return `{ ok: false, error: { kind, message, line }, logs }`. The message goes to the model so it can fix its code, with the line when you know it (the first line of the script is 1). `sandboxFailures(timeoutMs)` gives the errors every sandbox words the same way: timeout, out of memory, a value that can't be returned.
 - **`result`** is what the script returned: a string as it is, anything else as JSON text, `undefined` for nothing.
+
+### Adding a feature
+
+A feature is a function a script can call, answered outside the sandbox: it can do what a script can't, like calling one of your services. `fs` and `jq` are features themselves.
+
+```ts
+import { ShapeMode, type Feature } from "shapemode"
+
+const customerOf: Feature = {
+  name: "customerOf",
+  usage: "customerOf(invoiceId)",
+  parameters: [{ name: "invoiceId", type: "string" }],
+  answersJson: true,
+  global: true,
+  doc: "`await customerOf(invoiceId)` gives the customer of an invoice: `{ id, country }`.",
+  async run([invoiceId]) {
+    return JSON.stringify(await crm.customerOf(invoiceId as string))
+  },
+}
+
+const shapeMode = new ShapeMode({ features: [customerOf] })
+```
+
+- **`doc` is all the model knows about it**: the line is added to the description of the script tool.
+- **`run` gets the arguments as the script wrote them**: a string, a number, bytes as a `Uint8Array`, `undefined` for anything else. A parameter with `type: "string"` is checked before it is called, unless it is `optional` and left out; the others are for `run` to check. What a script gives after the last parameter is ignored. It answers with text, bytes or nothing, and with `answersJson` the text is parsed for the script.
+- **An error it throws is the script's to catch**, and its message is shown to the model.
+- **Files go through `context.files`**, the second argument of `run`: `await files.readText(path)`. It is an `AccessGate`, the checkpoint every path written by the model goes through: it applies the rules a script lives by, so a feature can't read outside the two folders or write in `tool-results`. `context.signal` aborts when the script is over.
+- **A feature named like a built-in one takes its place**: `jqFeature(new JqRunner(8))` is `jq` with eight filters running at a time instead of four.
+- Only four calls are answered at a time, yours included, and a script waits for the answer: a slow feature counts against `timeoutMs`.
 
 ### Filtering with jq
 
@@ -369,10 +418,10 @@ The filter must produce exactly one value, so a stream has to be wrapped in `[ ]
 
 A filter is contained like a script is:
 
-- Every filter runs in its own worker thread, which is terminated when the filter is done or after 30 seconds. A filter that loops forever is stopped there, and it doesn't block the event loop meanwhile.
+- Every filter runs in its own worker thread, which is terminated when the filter is done, when its script is over, or after the script's `timeoutMs`. A filter that loops forever is stopped there, and it doesn't block the event loop meanwhile.
 - jq is compiled to WebAssembly: a filter can't read your files, your environment variables or the network.
 - jq's memory stops at 256 MiB, where the filter fails with an error. jq needs about ten times the size of a file, so a file above roughly 25 MB can't be filtered. Use `fs.createReadStream` for those.
-- Four filters run at once at most. A script that starts more gets an error for the extra ones.
+- Four filters run at once at most, all scripts included. The others wait for their turn.
 
 ## Use it without LangChain
 
@@ -385,13 +434,13 @@ const shapeMode = new ShapeMode()
 
 // After each tool call that returns text. The id names the file: a tool call id does well.
 const outcome = await shapeMode.handleToolResult(id, toolResultText)
-// outcome.content is what the model should receive.
-// outcome.shaped says whether it is the schema or the original result,
-// and outcome.reason says why when it is the original.
+// When outcome.stored is true, outcome.content is what the model should receive in place of the result:
+// its schema and where it was saved. Otherwise, give the model the result as it is:
+// outcome.reason says why it was left alone.
 
-// After each tool call that returns a file:
-const stored = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "application/pdf" })
-// When stored.stored is true, stored.content is what the model should receive in place of the file.
+// After each tool call that returns a file, it works the same way:
+const fileOutcome = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "application/pdf" })
+// When fileOutcome.stored is true, fileOutcome.content goes to the model in place of the file.
 // Otherwise, give the model the file as the tool returned it.
 
 // Create a tool in your framework from shapeMode.runScriptToolDefinition
@@ -399,7 +448,7 @@ const stored = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "appl
 const output = await shapeMode.runScript({ code })
 ```
 
-Use one `ShapeMode` instance per agent: the three methods must share the same file system.
+The three methods must share a file system: use one `ShapeMode` instance per conversation, or one per agent when conversations can share their files. See [Files](#files) to keep conversations apart in one store.
 
 ## Why not code mode?
 
@@ -428,13 +477,14 @@ It also leaves your agent as it is: normal tool calling, plus one tool.
 - [x] A file system for scripts: results in `tool-results`, their own files in `scratch`
 - [x] Files returned by tools (images, PDF, CSV) saved as bytes, with their path, type and size given to the model
 - [x] Node-like `fs`: encodings, `Buffer`, `createReadStream` for files too large to load
-- [ ] Export `InMemoryFileSystem` and `QuickJSSandbox`, so limits can be set without writing a sandbox
+- [x] Export `InMemoryFileSystem` and `QuickJSSandbox`, so limits can be set without writing a sandbox
 - [x] Files in the formats of Anthropic and OpenAI, read by code shared between adapters
 - [ ] Adapters for the Anthropic and OpenAI SDKs
 - [ ] File lifetime: expiry, size bound, one scope per conversation. Later, the agent may decide what to keep
 - [ ] Options validation
 - [x] Script logs and error line returned to the model
 - [ ] `onError` hook: today the LangChain middleware falls back to the original result without telling anyone, even when the file system is down
+- [ ] File references in tool arguments: the model passes the path of a stored file to another tool (`shapemode://tool-results/call_1`), and the content is put in its place before the tool runs, so it never goes through the context. Opt-in, with the tools allowed to receive one
 - [ ] Never return a schema that is larger than the original result (possible today with a very low `threshold`, since the hint and id are not counted)
 - [ ] Schema built from a sample of very large arrays
 - [ ] Reuse of scripts on results with the same shape

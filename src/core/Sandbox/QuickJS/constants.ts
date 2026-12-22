@@ -17,6 +17,28 @@ export const INITIAL_PAGES = 256
 export const MAX_PAGES = 8192
 
 /**
+ * How deep a script can go: 256 KiB of stack, where QuickJS throws an error the script can catch.
+ * It's well under the stack of the WebAssembly build, which a script must never reach.
+ */
+export const MAX_STACK_BYTES = 256 * 1024
+
+/**
+ * How much a script can print, all calls together, in characters. The logs go to the model:
+ * past this, there's nothing left in them it could read.
+ */
+export const MAX_LOG_CHARS = 100_000
+
+/**
+ * What the model reads after the last log that fit.
+ */
+export const LOGS_TRUNCATED = `Logs stop here: a script can print ${MAX_LOG_CHARS} characters at most.`
+
+/**
+ * How many calls of a script (on its files, or to jq) are answered at the same time. The others wait.
+ */
+export const MAX_CONCURRENT_CALLS = 4
+
+/**
  * The `console` methods a script can call. What they receive ends up in the logs, not in our terminal.
  */
 export const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const

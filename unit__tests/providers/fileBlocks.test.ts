@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { readAnthropicFile, readDataUrl, readOpenAIFile } from "../../src/common/fileBlocks.js"
+import { readAnthropicFile, readDataUrl, readOpenAIFile } from "../../src/providers/fileBlocks.js"
 
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 255])
 const base64 = "iVBORw0KGgoA/w=="

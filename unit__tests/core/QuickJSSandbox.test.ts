@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest"
+import type { Feature } from "../../src/core/Features/Feature.js"
+import { FeatureSet } from "../../src/core/Features/FeatureSet.js"
+import { AccessGate } from "../../src/core/FileSystem/AccessGate.js"
 import { InMemoryFileSystem } from "../../src/core/FileSystem/InMemoryFileSystem.js"
 import type { FileSystem } from "../../src/core/FileSystem/types.js"
 import { QuickJSSandbox } from "../../src/core/Sandbox/QuickJS/QuickJSSandbox.js"
@@ -64,7 +67,7 @@ async function run(
   replaced: Replaced = {},
   calls: unknown[][] = [],
 ): Promise<SandboxResult> {
-  return new QuickJSSandbox(fileSystem(replaced, calls), limits).run({ code })
+  return new QuickJSSandbox(limits).run({ code }, new FeatureSet(new AccessGate(fileSystem(replaced, calls))))
 }
 
 /** Resolves after a while, for the tests where something is slow. */
@@ -317,7 +320,7 @@ describe("QuickJSSandbox", () => {
       [
         "a filter that is not a string",
         'jq("/tool-results/invoices.json", { status: "open" })',
-        "jq(path, filter): every argument must be a string.",
+        "jq(path, filter): filter must be a string.",
       ],
       [
         "an encoding we don't have",
@@ -490,16 +493,17 @@ describe("QuickJSSandbox", () => {
 
     it("gives back every byte that was written, in one script and in the next", async () => {
       const files = fileSystem()
-      const sandbox = new QuickJSSandbox(files, { timeoutMs: 1000 })
+      const sandbox = new QuickJSSandbox({ timeoutMs: 1000 })
+      const features = new FeatureSet(new AccessGate(files))
       const write = `
         const every = Uint8Array.from({ length: 256 }, (_, byte) => byte)
         await fs.writeFile("scratch/every.bin", every)
         const back = await fs.readFile("scratch/every.bin", "buffer")
         return back.length === 256 && back.every((byte, index) => byte === index)
       `
-      await expect(sandbox.run({ code: write })).resolves.toMatchObject({ ok: true, result: "true" })
+      await expect(sandbox.run({ code: write }, features)).resolves.toMatchObject({ ok: true, result: "true" })
       const read = 'return (await fs.readFile("scratch/every.bin", "base64")).length'
-      await expect(sandbox.run({ code: read })).resolves.toMatchObject({ ok: true, result: "344" })
+      await expect(sandbox.run({ code: read }, features)).resolves.toMatchObject({ ok: true, result: "344" })
       await expect(files.readFile("scratch/every.bin")).resolves.toEqual(Uint8Array.from({ length: 256 }, (_, b) => b))
     })
 
@@ -510,7 +514,9 @@ describe("QuickJSSandbox", () => {
         await fs.writeFile("scratch/logo.png", await fs.readFile("tool-results/logo", "buffer"))
         return await fs.readFile("scratch/logo.png", "base64")
       `
-      await expect(new QuickJSSandbox(files, { timeoutMs: 1000 }).run({ code })).resolves.toMatchObject({
+      await expect(
+        new QuickJSSandbox({ timeoutMs: 1000 }).run({ code }, new FeatureSet(new AccessGate(files))),
+      ).resolves.toMatchObject({
         ok: true,
         result: "iVBORw0KGgoA/w==",
       })
@@ -667,7 +673,7 @@ describe("QuickJSSandbox", () => {
         ranges.push([options?.start, options?.end])
         return create(path, options)
       }
-      return { result: await new QuickJSSandbox(files, limits).run({ code }), ranges }
+      return { result: await new QuickJSSandbox(limits).run({ code }, new FeatureSet(new AccessGate(files))), ranges }
     }
     const collect = (options: string): string => `
       const chunks = []
@@ -946,19 +952,22 @@ describe("QuickJSSandbox", () => {
     })
 
     it("reports an answer that is not JSON as a failure the script can catch", async () => {
-      /** A sandbox whose features answer something that can't be parsed, which the Sandbox class never does. */
-      class BrokenFeatures extends QuickJSSandbox {
-        protected override async callFeature(): Promise<string> {
+      /** A feature set that answers something that can't be parsed, which the real one never does. */
+      class BrokenFeatures extends FeatureSet {
+        public override async call(): Promise<string> {
           return "not json"
         }
       }
-      const sandbox = new BrokenFeatures(fileSystem(), { timeoutMs: 1000 })
-      await expect(sandbox.run({ code: 'return await jq("/tool-results/x.json", ".")' })).resolves.toMatchObject({
+      const sandbox = new QuickJSSandbox({ timeoutMs: 1000 })
+      const features = new BrokenFeatures(new AccessGate(fileSystem()))
+      await expect(
+        sandbox.run({ code: 'return await jq("/tool-results/x.json", ".")' }, features),
+      ).resolves.toMatchObject({
         ok: false,
         error: { kind: "runtime" },
       })
       const code = 'try { await fs.readdir("/scratch") } catch { return "fallback" }'
-      await expect(sandbox.run({ code })).resolves.toMatchObject({ ok: true, result: "fallback" })
+      await expect(sandbox.run({ code }, features)).resolves.toMatchObject({ ok: true, result: "fallback" })
     })
 
     it("cannot be fooled by a script that replaces JSON.parse", async () => {
@@ -1309,9 +1318,10 @@ describe("QuickJSSandbox", () => {
     })
 
     it("keeps separate logs for separate runs", async () => {
-      const sandbox = new QuickJSSandbox(fileSystem())
-      const first = await sandbox.run({ code: 'console.log("first")\nreturn 1' })
-      const second = await sandbox.run({ code: "return 2" })
+      const sandbox = new QuickJSSandbox()
+      const features = new FeatureSet(new AccessGate(fileSystem()))
+      const first = await sandbox.run({ code: 'console.log("first")\nreturn 1' }, features)
+      const second = await sandbox.run({ code: "return 2" }, features)
       expect(first.logs).toEqual([{ level: "log", content: "first" }])
       expect(second.logs).toEqual([])
     })
@@ -1351,5 +1361,151 @@ describe("QuickJSSandbox", () => {
         result: '["undefined","undefined","undefined","undefined"]',
       })
     })
+  })
+})
+
+describe("QuickJSSandbox, a script that would take the host down", () => {
+  const hostile = 'new Proxy({}, { getPrototypeOf() { throw new Error("boom") } })'
+  const notSerializable = {
+    ok: false,
+    error: { kind: "not_serializable", message: "The returned value can't be written as JSON." },
+  }
+
+  it.each([
+    ["right away", `return ${hostile}`],
+    ["after waiting for an answer", `await fs.readdir("/"); return ${hostile}`],
+    [
+      "after replacing what tells bytes apart",
+      'Object.defineProperty(ArrayBuffer, Symbol.hasInstance, { value() { throw new Error("x") } }); await fs.readdir("/"); return {}',
+    ],
+  ])("reports a returned value that throws when it's looked at, %s", async (_when, code) => {
+    await expect(run(code)).resolves.toMatchObject(notSerializable)
+  })
+
+  it.each([
+    ["right away", "const f = (n) => f(n + 1) + 1; return f(0)"],
+    ["after waiting for an answer", 'await fs.readdir("/"); const f = (n) => f(n + 1) + 1; return f(0)'],
+  ])("reports a recursion that never ends as an error of the script, %s", async (_when, code) => {
+    await expect(run(code)).resolves.toMatchObject({ ok: false, error: { kind: "runtime", message: "stack overflow" } })
+  })
+
+  it("lets the script catch a recursion that never ends", async () => {
+    const code = 'const f = () => f(); try { f() } catch (error) { return "caught: " + error.message }'
+    await expect(run(code)).resolves.toMatchObject({ ok: true, result: "caught: stack overflow" })
+  })
+
+  it.each([
+    ["right away", 'return JSON.parse("[".repeat(200000) + "]".repeat(200000)).length'],
+    [
+      "after waiting for an answer",
+      'await fs.readdir("/"); return JSON.parse("[".repeat(200000) + "]".repeat(200000)).length',
+    ],
+  ])("reports what goes wrong on our side of the VM as a failure of the script, %s", async (_when, code) => {
+    await expect(run(code)).resolves.toMatchObject({ ok: false, error: { kind: "runtime" } })
+  })
+
+  it("stops keeping what a script prints after 100,000 characters, and says so", async () => {
+    const code = 'const line = "x".repeat(30000); for (let i = 0; i < 1000; i++) console.log(line); return "done"'
+    const result = await run(code)
+
+    expect(result).toMatchObject({ ok: true, result: "done" })
+    expect(result.logs.map((log) => log.content.length)).toEqual([30000, 30000, 30000, 10000, 61])
+    expect(result.logs.at(-1)).toEqual({
+      level: "warn",
+      content: "Logs stop here: a script can print 100000 characters at most.",
+    })
+  })
+
+  it("answers four calls at a time: the others wait", async () => {
+    let reading = 0
+    let most = 0
+    const readFile = async (): Promise<string> => {
+      most = Math.max(most, ++reading)
+      await wait(5)
+      reading--
+      return "[]"
+    }
+    const code =
+      'const all = Array.from({ length: 20 }, () => fs.readFile("tool-results/invoices.json", "utf8")); return (await Promise.all(all)).length'
+
+    await expect(run(code, { timeoutMs: 5000 }, { readFile })).resolves.toMatchObject({ ok: true, result: "20" })
+    expect(most).toBe(4)
+  })
+
+  it("never makes the calls that were still waiting when the script was stopped", async () => {
+    let reads = 0
+    const readFile = async (): Promise<string> => {
+      reads++
+      await wait(100)
+      return "[]"
+    }
+    const code = 'await Promise.all(Array.from({ length: 8 }, () => fs.readFile("tool-results/invoices.json", "utf8")))'
+
+    await expect(run(code, { timeoutMs: 30 }, { readFile })).resolves.toMatchObject({
+      ok: false,
+      error: { kind: "timeout" },
+    })
+    await wait(250)
+    expect(reads).toBe(4)
+  })
+
+  it("stops the jq filters of a script that timed out: the next script has jq right away", async () => {
+    const stuck = 'await Promise.all([1, 2, 3, 4].map(() => jq("tool-results/invoices.json", "def loop: loop; loop")))'
+    await expect(run(stuck, { timeoutMs: 300 })).resolves.toMatchObject({ ok: false, error: { kind: "timeout" } })
+
+    await expect(run('return await jq("tool-results/invoices.json", "length")')).resolves.toMatchObject({
+      ok: true,
+      result: "3",
+    })
+  })
+})
+
+describe("QuickJSSandbox, features that were added", () => {
+  const base = { answersJson: true, global: true } as const
+  const shout: Feature = {
+    ...base,
+    name: "shout",
+    usage: "shout(text)",
+    parameters: [{ name: "text", type: "string" }],
+    answersJson: false,
+    run: async ([text]: unknown[]): Promise<string> => (text as string).toUpperCase(),
+  }
+  const lookup: Feature = {
+    ...base,
+    name: "lookup",
+    usage: "lookup(id)",
+    parameters: [{ name: "id", type: "string" }],
+    run: async ([id]: unknown[]): Promise<string> => JSON.stringify({ id, country: "MA" }),
+  }
+
+  function runWith(code: string, ...features: Feature[]): Promise<SandboxResult> {
+    return new QuickJSSandbox({ timeoutMs: 1000 }).run({ code }, new FeatureSet(new AccessGate(fileSystem()), features))
+  }
+
+  it("gives a global feature to the script as a function of its name", async () => {
+    await expect(runWith("return [typeof shout, await shout('hello')]", shout)).resolves.toEqual({
+      ok: true,
+      result: '["function","HELLO"]',
+      logs: [],
+    })
+  })
+
+  it("parses the answer of a feature that answers JSON", async () => {
+    await expect(runWith("return (await lookup('cus_2')).country", lookup)).resolves.toMatchObject({ result: "MA" })
+  })
+
+  it("gives the script the error of a feature, for it to catch", async () => {
+    const result = await runWith("try { await shout(3) } catch (error) { return error.message }", shout)
+    expect(result).toMatchObject({ ok: true, result: "shout(text): text must be a string." })
+  })
+
+  it("keeps a feature that is not global out of the script's reach", async () => {
+    const hidden = { ...shout, global: false }
+    await expect(runWith("return typeof shout", hidden)).resolves.toMatchObject({ result: "undefined" })
+  })
+
+  it("still has fs and jq next to the added features", async () => {
+    const code = "return [await jq('tool-results/invoices.json', 'length'), (await fs.readdir('/')).length]"
+    await expect(runWith(code, shout, lookup)).resolves.toMatchObject({ result: "[3,2]" })
   })
 })

@@ -15,12 +15,6 @@ export type SandboxLimits = {
   memoryBytes?: number
 }
 
-/**
- * How a script asks for the content of a file, and how it gives it when writing:
- * as text, as base64 text, or as bytes.
- */
-export type Encoding = "utf-8" | "base64" | "buffer"
-
 type LogLevel = "error" | "warn" | "info" | "log" | "debug" | "trace"
 
 export interface Log {

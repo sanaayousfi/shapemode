@@ -10,8 +10,9 @@
  * A file is bytes, whatever it holds: JSON, a CSV, an image, a PDF. Text is given as a string
  * for convenience, and is stored as UTF-8.
  *
- * Using a call on the wrong thing is yours to report: reject with an error. Its message is shown
- * to the model as it is, so it should say what is wrong and what to do instead.
+ * Using a call on the wrong thing is yours to report: reject with a `FileSystemError`, which says
+ * what is wrong (`ENOENT`, `EISDIR`, `ENOTDIR`) and on which path. The model is told in the same words
+ * whatever the file system. Any other error (the store is down) reaches the model with its own message.
  */
 export interface FileSystem {
   /**

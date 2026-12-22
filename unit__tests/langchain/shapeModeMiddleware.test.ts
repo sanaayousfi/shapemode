@@ -37,6 +37,14 @@ function runScriptTool(middleware: Middleware): { invoke(input: unknown): Promis
   return registered as { invoke(input: unknown): Promise<unknown> }
 }
 
+/**
+ * Where a file is in the file system the middleware was given. The model knows `tool-results/call_1`;
+ * underneath, the files of calls that belong to no thread are kept in a directory of their own.
+ */
+function underneath(path: string): string {
+  return path.replace("tool-results/", "tool-results/no-thread/")
+}
+
 /** Shapes a large result through the middleware, as the answer to the tool call with this id. */
 async function shapeThrough(
   middleware: Middleware,
@@ -47,13 +55,13 @@ async function shapeThrough(
   expect(JSON.parse(shaped.content as string).path).toBe(`tool-results/${toolCallId}`)
 }
 
-/** A middleware whose sandbox is a fake one, built on the same file system. */
-function withFakeSandbox(script?: ConstructorParameters<typeof FakeSandbox>[1]): {
+/** A middleware whose sandbox is a fake one. */
+function withFakeSandbox(script?: ConstructorParameters<typeof FakeSandbox>[0]): {
   middleware: Middleware
   sandbox: FakeSandbox
 } {
   const fileSystem = new RecordingFileSystem()
-  const sandbox = new FakeSandbox(fileSystem, script)
+  const sandbox = new FakeSandbox(script)
   return { middleware: shapeModeMiddleware({ fileSystem, sandbox }), sandbox }
 }
 
@@ -93,7 +101,7 @@ describe("shapeModeMiddleware", () => {
       expect(result).toBeInstanceOf(ToolMessage)
       const shaped = JSON.parse((result as ToolMessage).content as string)
       expect(shaped.schema.type).toBe("array")
-      expect(fileSystem.data.get(shaped.path)).toBe(largeRows)
+      expect(fileSystem.data.get(underneath(shaped.path))).toBe(largeRows)
     })
 
     it("saves the result under the id of the tool call it answers", async () => {
@@ -101,7 +109,7 @@ describe("shapeModeMiddleware", () => {
       const result = await wrap(shapeModeMiddleware({ fileSystem }), toolMessage({ tool_call_id: "call_42" }))
 
       expect(JSON.parse((result as ToolMessage).content as string).path).toBe("tool-results/call_42")
-      expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_42"])
+      expect([...fileSystem.data.keys()]).toEqual(["tool-results/no-thread/call_42"])
     })
 
     it("keeps every other field of the message", async () => {
@@ -156,9 +164,10 @@ describe("shapeModeMiddleware", () => {
       await expect(wrap(shapeModeMiddleware(), original)).resolves.toBe(original)
     })
 
-    it("returns results with no status untouched", async () => {
+    it("shapes a result with no status: a tool that builds its own message leaves it out", async () => {
       const original = new ToolMessage({ content: largeRows, tool_call_id: "call_1" })
-      await expect(wrap(shapeModeMiddleware(), original)).resolves.toBe(original)
+      const result = (await wrap(shapeModeMiddleware(), original)) as ToolMessage
+      expect(JSON.parse(result.content as string).path).toBe("tool-results/call_1")
     })
 
     describe("content-block results", () => {
@@ -172,7 +181,7 @@ describe("shapeModeMiddleware", () => {
         const [block] = result.content as { type: "text"; text: string }[]
         const shaped = JSON.parse(block?.text ?? "")
         expect(shaped.schema.type).toBe("array")
-        expect(fileSystem.data.get(shaped.path)).toBe(largeRows)
+        expect(fileSystem.data.get(underneath(shaped.path))).toBe(largeRows)
       })
 
       it("keeps the other fields of the text block", async () => {
@@ -256,7 +265,7 @@ describe("shapeModeMiddleware", () => {
           size: 10,
           hint: expect.stringContaining("run_script"),
         })
-        await expect(fileSystem.readFile("tool-results/call_1")).resolves.toEqual(png)
+        await expect(fileSystem.readFile(underneath("tool-results/call_1"))).resolves.toEqual(png)
       })
 
       it.each([
@@ -270,7 +279,9 @@ describe("shapeModeMiddleware", () => {
       ])("saves a file given as text, %s", async (_label, block, mimeType) => {
         const { result, fileSystem } = await through([block])
         expect(described((result.content as unknown[])[0])).toMatchObject({ mimeType, size: 13 })
-        expect(fileSystem.data.get("tool-results/call_1")).toEqual(new TextEncoder().encode("id,total\n1,20"))
+        expect(fileSystem.data.get(underneath("tool-results/call_1"))).toEqual(
+          new TextEncoder().encode("id,total\n1,20"),
+        )
       })
 
       it.each([
@@ -306,7 +317,7 @@ describe("shapeModeMiddleware", () => {
           mimeType,
           size: 10,
         })
-        await expect(fileSystem.readFile("tool-results/call_1")).resolves.toEqual(png)
+        await expect(fileSystem.readFile(underneath("tool-results/call_1"))).resolves.toEqual(png)
       })
 
       it("leaves a provider's image in the result when images are not stored", async () => {
@@ -357,7 +368,10 @@ describe("shapeModeMiddleware", () => {
           mimeType: "application/pdf",
           size: 3,
         })
-        expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_1/1", "tool-results/call_1/2"])
+        expect([...fileSystem.data.keys()]).toEqual([
+          "tool-results/no-thread/call_1/1",
+          "tool-results/no-thread/call_1/2",
+        ])
       })
 
       it("leaves a large text alone when it comes with a file: only the file is replaced", async () => {
@@ -368,7 +382,7 @@ describe("shapeModeMiddleware", () => {
         const content = result.content as unknown[]
         expect(content[0]).toEqual({ type: "text", text: largeRows })
         expect(described(content[1])).toMatchObject({ path: "tool-results/call_1" })
-        expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_1"])
+        expect([...fileSystem.data.keys()]).toEqual(["tool-results/no-thread/call_1"])
       })
 
       it("keeps every other field of the message, and does not touch the original", async () => {
@@ -480,7 +494,7 @@ describe("shapeModeMiddleware", () => {
           const content = result.content as unknown[]
           expect(content[0]).toBe(image)
           expect(described(content[1])).toMatchObject({ path: "tool-results/call_1/2", mimeType: "application/pdf" })
-          expect([...fileSystem.data.keys()]).toEqual(["tool-results/call_1/2"])
+          expect([...fileSystem.data.keys()]).toEqual(["tool-results/no-thread/call_1/2"])
         })
       })
 
@@ -633,5 +647,69 @@ describe("shapeModeMiddleware", () => {
       // The model never saw the raw rows.
       expect(JSON.stringify(model.seen)).not.toContain("inv_499")
     })
+  })
+})
+
+describe("shapeModeMiddleware, one conversation next to another", () => {
+  const listResults = { code: 'return await fs.readdir("tool-results")' }
+
+  /** Shapes a large result as the answer to a tool call made in this thread. */
+  async function shapeIn(middleware: Middleware, threadId: string | undefined, toolCallId: string): Promise<void> {
+    const request = {
+      toolCall: { id: toolCallId, name: "search", args: {} },
+      runtime: { configurable: { thread_id: threadId } },
+    }
+    const result = toolMessage({ tool_call_id: toolCallId })
+    await middleware.wrapToolCall?.(request as never, async (): Promise<Result> => result)
+  }
+
+  /** Runs a script as the model of this thread would. */
+  function runIn(middleware: Middleware, threadId: string | undefined): Promise<unknown> {
+    const scriptTool = runScriptTool(middleware) as { invoke(input: unknown, config: unknown): Promise<unknown> }
+    return scriptTool.invoke(listResults, { configurable: { thread_id: threadId } })
+  }
+
+  it("keeps the files of a thread out of reach of the scripts of another", async () => {
+    const middleware = shapeModeMiddleware()
+    await shapeIn(middleware, "thread_a", "call_a")
+    await shapeIn(middleware, "thread_b", "call_b")
+
+    await expect(runIn(middleware, "thread_a")).resolves.toBe('["call_a"]')
+    await expect(runIn(middleware, "thread_b")).resolves.toBe('["call_b"]')
+    await expect(runIn(middleware, "thread_c")).resolves.toBe("[]")
+  })
+
+  it("keeps calls that belong to no thread together, apart from the threads", async () => {
+    const middleware = shapeModeMiddleware()
+    await shapeIn(middleware, undefined, "call_1")
+    await shapeIn(middleware, "thread_a", "call_a")
+
+    await expect(runIn(middleware, undefined)).resolves.toBe('["call_1"]')
+    await expect(runScriptTool(middleware).invoke(listResults)).resolves.toBe('["call_1"]')
+  })
+
+  it("keeps threads apart in a file system it was given, each in a directory of its own", async () => {
+    const fileSystem = new RecordingFileSystem()
+    const middleware = shapeModeMiddleware({ fileSystem })
+    await shapeIn(middleware, "thread_a", "call_a")
+    await shapeIn(middleware, "Thread A/../b", "call_b")
+
+    await expect(runIn(middleware, "thread_a")).resolves.toBe('["call_a"]')
+    await expect(runIn(middleware, "Thread A/../b")).resolves.toBe('["call_b"]')
+    await expect(runIn(middleware, "thread_b")).resolves.toBe("[]")
+    expect([...fileSystem.data.keys()]).toEqual([
+      "tool-results/thread-thread_a/call_a",
+      `tool-results/thread.${Buffer.from("Thread A/../b").toString("hex")}/call_b`,
+    ])
+  })
+
+  it("tells the model the path it knows when a file is missing, not the one underneath", async () => {
+    const code = 'return await fs.readFile("tool-results/call_9", "utf8")'
+    const scriptTool = runScriptTool(shapeModeMiddleware()) as {
+      invoke(input: unknown, config: unknown): Promise<unknown>
+    }
+    await expect(scriptTool.invoke({ code }, { configurable: { thread_id: "thread_a" } })).resolves.toBe(
+      "Script failed (runtime, line 1): No such file: tool-results/call_9. It may have expired: call the original tool again.",
+    )
   })
 })

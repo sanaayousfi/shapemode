@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
+import { FeatureSet } from "../../src/core/Features/FeatureSet.js"
+import { AccessGate } from "../../src/core/FileSystem/AccessGate.js"
 import { InMemoryFileSystem } from "../../src/core/FileSystem/InMemoryFileSystem.js"
 import { resolveOptions } from "../../src/core/resolveOptions.js"
 import { QuickJSSandbox } from "../../src/core/Sandbox/QuickJS/QuickJSSandbox.js"
-import { estimateTokens as defaultEstimateTokens } from "../../src/core/utils.js"
+import { estimateTokens as defaultEstimateTokens } from "../../src/core/tokens.js"
 import { FakeSandbox, RecordingFileSystem } from "../fixtures.js"
 
 describe("resolveOptions", () => {
@@ -23,7 +25,7 @@ describe("resolveOptions", () => {
 
   it("keeps the values the user gave", () => {
     const fileSystem = new RecordingFileSystem()
-    const sandbox = new FakeSandbox(fileSystem)
+    const sandbox = new FakeSandbox()
     const estimateTokens = (): number => 7
     const options = resolveOptions({ fileSystem, sandbox, estimateTokens, threshold: 10, maxRatio: 0.9 })
     expect(options).toMatchObject({ fileSystem, sandbox, estimateTokens, threshold: 10, maxRatio: 0.9 })
@@ -42,25 +44,18 @@ describe("resolveOptions", () => {
     expect(resolveOptions({ threshold: undefined }).threshold).toBe(5000)
   })
 
-  it("builds the default sandbox on the file system it was given", async () => {
-    const fileSystem = new RecordingFileSystem()
+  it("builds a default sandbox that holds no files: it works on the features it's given", async () => {
+    const { fileSystem, sandbox } = resolveOptions()
     await fileSystem.writeFile("tool-results/abc", "[1,2,3]")
-    const { sandbox } = resolveOptions({ fileSystem })
-    await expect(
-      sandbox.run({ code: 'return JSON.parse(await fs.readFile("tool-results/abc")).length' }),
-    ).resolves.toEqual({
+    const code = 'return JSON.parse(await fs.readFile("tool-results/abc")).length'
+    await expect(sandbox.run({ code }, new FeatureSet(new AccessGate(fileSystem)))).resolves.toEqual({
       ok: true,
       result: "3",
       logs: [],
     })
-  })
-
-  it("builds the default sandbox on the default file system", async () => {
-    const { fileSystem, sandbox } = resolveOptions()
-    await fileSystem.writeFile("tool-results/abc", "[1,2,3]")
-    await expect(sandbox.run({ code: 'return (await fs.readdir("tool-results")).length' })).resolves.toMatchObject({
-      result: "1",
-    })
+    await expect(
+      sandbox.run({ code }, new FeatureSet(new AccessGate(new RecordingFileSystem()))),
+    ).resolves.toMatchObject({ ok: false })
   })
 
   it("creates a new default file system on every call", () => {

@@ -1,6 +1,7 @@
+import type { FeatureSet } from "../src/core/Features/FeatureSet.js"
 import { InMemoryFileSystem } from "../src/core/FileSystem/InMemoryFileSystem.js"
 import type { FileSystem } from "../src/core/FileSystem/types.js"
-import { Sandbox } from "../src/core/Sandbox/Sandbox.js"
+import type { Sandbox } from "../src/core/Sandbox/Sandbox.js"
 import type { SandboxInput, SandboxResult } from "../src/core/Sandbox/types.js"
 
 /** 500 invoice rows: about 23k characters of JSON, well above the default threshold. */
@@ -46,25 +47,20 @@ export type FakeScript = (getData: (id: string) => Promise<unknown>) => Promise<
 
 /**
  * Stands in for the real sandbox. The "script" is a test function, not the `code` text, but it
- * reads data the same way a real one does: through `callFeature`, from the results directory of the
- * file system it was built on. A script that throws becomes a runtime failure, like in a real sandbox.
+ * reads data the same way a real one does: through the features it's given, from the results directory
+ * of their files. A script that throws becomes a runtime failure, like in a real sandbox.
  * Every input is recorded.
  */
-export class FakeSandbox extends Sandbox {
+export class FakeSandbox implements Sandbox {
   public readonly calls: SandboxInput[] = []
 
-  public constructor(
-    fileSystem: FileSystem,
-    private readonly script: FakeScript = async (): Promise<unknown> => 42,
-  ) {
-    super(fileSystem)
-  }
+  public constructor(private readonly script: FakeScript = async (): Promise<unknown> => 42) {}
 
-  public async run(input: SandboxInput): Promise<SandboxResult> {
+  public async run(input: SandboxInput, features: FeatureSet): Promise<SandboxResult> {
     this.calls.push(input)
     try {
       const value = await this.script(async (id) =>
-        JSON.parse((await this.callFeature("readFile", [`${this.fileSystem.resultsDir}/${id}`, "utf8"])) as string),
+        JSON.parse((await features.call("readFile", [`${features.files.resultsDir}/${id}`, "utf8"])) as string),
       )
       return { ok: true, result: JSON.stringify(value), logs: [] }
     } catch (error) {
@@ -74,10 +70,8 @@ export class FakeSandbox extends Sandbox {
 }
 
 /** A sandbox that always returns the same result, for testing how results are reported. */
-export class FixedSandbox extends Sandbox {
-  public constructor(private readonly result: SandboxResult) {
-    super(new InMemoryFileSystem())
-  }
+export class FixedSandbox implements Sandbox {
+  public constructor(private readonly result: SandboxResult) {}
 
   public async run(): Promise<SandboxResult> {
     return this.result

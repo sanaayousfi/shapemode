@@ -1,10 +1,11 @@
 import { type MessageContent, ToolMessage } from "@langchain/core/messages"
+import type { RunnableConfig } from "@langchain/core/runnables"
 import { tool } from "@langchain/core/tools"
 import { type AgentMiddleware, createMiddleware, type ToolCallHandler, type ToolCallRequest } from "langchain"
-import { readAnthropicFile, readOpenAIFile } from "../common/fileBlocks.js"
 import type { SandboxInput } from "../core/Sandbox/types.js"
 import { ShapeMode } from "../core/ShapeMode.js"
 import type { ShapeModeOptions, ToolFile } from "../core/types.js"
+import { readAnthropicFile, readOpenAIFile } from "../providers/fileBlocks.js"
 
 /**
  * What a tool call gives back in LangChain: a tool message most of the time, or a graph command.
@@ -36,10 +37,8 @@ function readTextContent(content: MessageContent): TextContent | undefined {
     return undefined
   }
 
-  /**
-   * The model gets its answer in the format the tool used: a list stays a list,
-   * and the block keeps whatever else it was carrying.
-   */
+  // The model gets its answer in the format the tool used: a list stays a list,
+  // and the block keeps whatever else it was carrying.
   return { text: block.text, withText: (text: string): MessageContent => [{ ...block, text }] }
 }
 
@@ -67,9 +66,7 @@ function readLangChainFile(block: ContentBlock): ToolFile | undefined {
     return undefined
   }
 
-  /**
-   * An image whose format the tool didn't give is still an image: that's what `storeImages` goes by.
-   */
+  // An image whose format the tool didn't give is still an image: that's what `storeImages` goes by.
   const given = newName ?? oldName
   const mimeType = typeof given === "string" ? given : type === "image" ? "image/*" : undefined
   if (data instanceof Uint8Array) {
@@ -112,49 +109,62 @@ function withContent(message: ToolMessage, content: MessageContent): ToolMessage
 }
 
 /**
+ * The scope a thread keeps its files in, which is the name of a directory. A thread id can be any text:
+ * an id made of lowercase letters, digits, `-` and `_` is kept as it is, any other is written
+ * in hexadecimal, so two ids never share a directory, on any disk. Calls that belong to no thread share one.
+ */
+function toScope(threadId: unknown): string {
+  if (typeof threadId !== "string") {
+    return "no-thread"
+  }
+  return /^[a-z0-9_-]+$/.test(threadId) ? `thread-${threadId}` : `thread.${Buffer.from(threadId).toString("hex")}`
+}
+
+/**
  * Plugs shape mode into a LangChain agent. It does three things:
  * - it looks at every tool result and swaps the large ones for their schema,
  * - it saves the files a tool returns and swaps them for their path, type and size,
  * - it gives the model one extra tool to run scripts against the data we kept aside.
  */
-export function shapeModeMiddleware(options?: Partial<ShapeModeOptions>): AgentMiddleware {
-  /**
-   * One instance for the whole middleware: the results we store when a tool returns
-   * must be the ones the script tool reads from later.
-   */
+export function shapeModeMiddleware(options?: ShapeModeOptions): AgentMiddleware {
+  // One shape mode for the whole middleware. An agent serves many conversations, and a script can
+  // list and read every file it's given: each thread works in its own scope, so a script only finds
+  // the files of its own conversation. Calls that belong to no thread share a scope of their own.
+  //
+  // The results we store when a tool returns must be the ones the script tool reads from later,
+  // so both go through `scoped`.
   const shapeMode = new ShapeMode(options)
+  const scoped = (threadId: unknown): ShapeMode => shapeMode.scope(toScope(threadId))
+  const { runScriptToolDefinition } = shapeMode
 
-  /**
-   * The definition (name, description, schema) comes from the core, so every framework adapter
-   * presents the exact same tool to the model. We're turning it into a real tool by adding the handler.
-   */
+  // The definition (name, description, schema) comes from the core, so every framework adapter
+  // presents the exact same tool to the model. We're turning it into a real tool by adding the handler.
   const runScriptTool = tool(
-    async (input: SandboxInput): Promise<string> => shapeMode.runScript(input),
-    shapeMode.runScriptToolDefinition,
+    async (input: SandboxInput, config?: RunnableConfig): Promise<string> =>
+      scoped(config?.configurable?.thread_id).runScript(input),
+    runScriptToolDefinition,
   )
 
   const wrapToolCall = async (request: ToolCallRequest, handler: ToolCallHandler): Promise<ToolCallResult> => {
     // We're invoking the original tool no matter what
     const result = await handler(request)
 
-    /**
-     * The output of a script is what the model asked for. If we replaced it by a schema,
-     * the model would have to run another script to read it, and so on forever.
-     */
+    // The output of a script is what the model asked for. If we replaced it by a schema,
+    // the model would have to run another script to read it, and so on forever.
     if (request.toolCall.name === runScriptTool.name) {
       return result
     }
 
-    // Make sure we're working with a successful tool message, other wise we skip.
-    if (!ToolMessage.isInstance(result) || result.status !== "success") {
+    // Make sure we're working with a successful tool message, otherwise we skip. A tool that builds
+    // its own message usually leaves the status out: only an error is one.
+    if (!ToolMessage.isInstance(result) || result.status === "error") {
       return result
     }
+    const scopedShapeMode = scoped(request.runtime?.configurable?.thread_id)
 
-    /**
-     * Files first. Each one is saved and replaced, where it was, by a piece of text that describes it.
-     * The other pieces stay as they are. A single file is saved under the id of the tool call,
-     * several under `<id>/1`, `<id>/2`... in the order the tool gave them.
-     */
+    // Files first. Each one is saved and replaced, where it was, by a piece of text that describes it.
+    // The other pieces stay as they are. A single file is saved under the id of the tool call,
+    // several under `<id>/1`, `<id>/2`... in the order the tool gave them.
     const blocks = typeof result.content === "string" ? [] : result.content
     const files = blocks.map(readFileBlock)
     const count = files.filter((file) => file !== undefined).length
@@ -170,12 +180,10 @@ export function shapeModeMiddleware(options?: Partial<ShapeModeOptions>): AgentM
         }
         position++
         const id = count === 1 ? result.tool_call_id : `${result.tool_call_id}/${position}`
-        const outcome = await shapeMode.handleToolFile(id, file)
+        const outcome = await scopedShapeMode.handleToolFile(id, file)
 
-        /**
-         * A file we didn't save stays in the result: the model still gets what the tool returned.
-         * That's the case of an image when images are left alone, and of a file we couldn't write.
-         */
+        // A file we didn't save stays in the result: the model still gets what the tool returned.
+        // That's the case of an image when images are left alone, and of a file we couldn't write.
         if (!outcome.stored) {
           content.push(block)
           continue
@@ -192,21 +200,16 @@ export function shapeModeMiddleware(options?: Partial<ShapeModeOptions>): AgentM
       return result
     }
 
-    /**
-     * If the result stays as it is, we're handing back the very same message:
-     * no need to build a copy when nothing changed.
-     *
-     * The result is saved under the id of the tool call it answers: it's unique in a conversation,
-     * and the model already knows it.
-     */
-    const outcome = await shapeMode.handleToolResult(result.tool_call_id, textContent.text)
-    if (!outcome.shaped) {
+    // If the result stays as it is, we're handing back the very same message:
+    // no need to build a copy when nothing changed.
+    //
+    // The result is saved under the id of the tool call it answers: it's unique in a conversation,
+    // and the model already knows it.
+    const outcome = await scopedShapeMode.handleToolResult(result.tool_call_id, textContent.text)
+    if (!outcome.stored) {
       return result
     }
 
-    /**
-     * Otherwise we're building a new message with the schema as content.
-     */
     return withContent(result, textContent.withText(outcome.content))
   }
 

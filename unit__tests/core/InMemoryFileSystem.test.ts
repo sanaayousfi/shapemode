@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import { FileSystemError } from "../../src/core/FileSystem/FileSystemError.js"
 import { InMemoryFileSystem } from "../../src/core/FileSystem/InMemoryFileSystem.js"
 import { readText } from "../fixtures.js"
 
@@ -47,7 +48,7 @@ describe("InMemoryFileSystem", () => {
     it("deletes a file", async () => {
       await files.writeFile("scratch/a.txt", "value")
       await files.unlink("scratch/a.txt")
-      await expect(files.readFile("scratch/a.txt")).rejects.toThrow("No such file: scratch/a.txt.")
+      await expect(files.readFile("scratch/a.txt")).rejects.toThrow("ENOENT: no such file or directory, scratch/a.txt")
     })
 
     it("accepts any character in a name", async () => {
@@ -58,18 +59,20 @@ describe("InMemoryFileSystem", () => {
 
     it("does not share files between instances", async () => {
       await files.writeFile("scratch/a.txt", "value")
-      await expect(new InMemoryFileSystem().readFile("scratch/a.txt")).rejects.toThrow("No such file")
+      await expect(new InMemoryFileSystem().readFile("scratch/a.txt")).rejects.toThrow("ENOENT")
     })
   })
 
   describe("a file that is not there", () => {
     it.each(["readFile", "stat", "unlink"] as const)("is an error for %s", async (call) => {
-      await expect(files[call]("scratch/missing.txt")).rejects.toThrow(/^No such file: scratch\/missing\.txt\.$/)
+      await expect(files[call]("scratch/missing.txt")).rejects.toThrow(
+        new FileSystemError("ENOENT", "scratch/missing.txt"),
+      )
     })
 
     it("comes with a way to recover when it is a result", async () => {
       await expect(files.readFile("tool-results/gone")).rejects.toThrow(
-        "No such file: tool-results/gone. It may have expired: call the original tool again.",
+        new FileSystemError("ENOENT", "tool-results/gone"),
       )
     })
   })
@@ -101,7 +104,9 @@ describe("InMemoryFileSystem", () => {
 
     it("are gone once their last file is deleted", async () => {
       await files.unlink("scratch/reports/2026/q1.json")
-      await expect(files.readdir("scratch/reports/2026")).rejects.toThrow("No such directory: scratch/reports/2026.")
+      await expect(files.readdir("scratch/reports/2026")).rejects.toThrow(
+        new FileSystemError("ENOENT", "scratch/reports/2026"),
+      )
       expect((await files.readdir("scratch/reports")).sort()).toEqual(["closed.json", "open.json"])
     })
   })
@@ -120,31 +125,33 @@ describe("InMemoryFileSystem", () => {
     })
 
     it.each(["readFile", "stat", "unlink"] as const)("refuses %s on a directory", async (call) => {
-      await expect(files[call]("scratch/reports")).rejects.toThrow("scratch/reports is a directory: use fs.readdir.")
-      await expect(files[call]("scratch")).rejects.toThrow("scratch is a directory: use fs.readdir.")
+      await expect(files[call]("scratch/reports")).rejects.toThrow(new FileSystemError("EISDIR", "scratch/reports"))
+      await expect(files[call]("scratch")).rejects.toThrow(new FileSystemError("EISDIR", "scratch"))
     })
 
     it("refuses readdir on a file", async () => {
-      await expect(files.readdir("scratch/a.txt")).rejects.toThrow("scratch/a.txt is a file: use fs.readFile.")
+      await expect(files.readdir("scratch/a.txt")).rejects.toThrow(new FileSystemError("ENOTDIR", "scratch/a.txt"))
     })
 
     it("refuses readdir on a directory that is not there", async () => {
-      await expect(files.readdir("scratch/nope")).rejects.toThrow("No such directory: scratch/nope.")
+      await expect(files.readdir("scratch/nope")).rejects.toThrow(new FileSystemError("ENOENT", "scratch/nope"))
     })
 
     it("refuses to write a file where a directory is", async () => {
       await expect(files.writeFile("scratch/reports", "x")).rejects.toThrow(
-        "scratch/reports is a directory: a file can't take its name.",
+        new FileSystemError("EISDIR", "scratch/reports"),
       )
-      await expect(files.writeFile("scratch", "x")).rejects.toThrow("scratch is a directory")
+      await expect(files.writeFile("scratch", "x")).rejects.toThrow(new FileSystemError("EISDIR", "scratch"))
       await expect(files.readdir("scratch/reports")).resolves.toEqual(["open.json"])
     })
 
     it("refuses to write a file under a file", async () => {
       await expect(files.writeFile("scratch/a.txt/b.txt", "x")).rejects.toThrow(
-        "scratch/a.txt is a file: it can't hold other files.",
+        new FileSystemError("ENOTDIR", "scratch/a.txt"),
       )
-      await expect(files.writeFile("scratch/a.txt/deep/b.txt", "x")).rejects.toThrow("scratch/a.txt is a file")
+      await expect(files.writeFile("scratch/a.txt/deep/b.txt", "x")).rejects.toThrow(
+        new FileSystemError("ENOTDIR", "scratch/a.txt"),
+      )
       await expect(readText(files, "scratch/a.txt")).resolves.toBe("1")
     })
   })
@@ -247,8 +254,8 @@ describe("InMemoryFileSystem", () => {
       it("fails when the first piece is asked for, not before", async () => {
         const missing = files.createReadStream("scratch/nope")
         const directory = files.createReadStream("scratch")
-        await expect(collect(missing)).rejects.toThrow("No such file: scratch/nope.")
-        await expect(collect(directory)).rejects.toThrow("scratch is a directory: use fs.readdir.")
+        await expect(collect(missing)).rejects.toThrow(new FileSystemError("ENOENT", "scratch/nope"))
+        await expect(collect(directory)).rejects.toThrow(new FileSystemError("EISDIR", "scratch"))
       })
     })
 

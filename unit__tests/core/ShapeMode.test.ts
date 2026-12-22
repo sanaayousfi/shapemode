@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
+import { InMemoryFileSystem } from "../../src/core/FileSystem/InMemoryFileSystem.js"
 import type { FileSystem } from "../../src/core/FileSystem/types.js"
 import { QuickJSSandbox } from "../../src/core/Sandbox/QuickJS/QuickJSSandbox.js"
 import { ShapeMode } from "../../src/core/ShapeMode.js"
+import type { ToolResultOutcome } from "../../src/core/types.js"
 import {
   FakeSandbox,
   type FakeScript,
@@ -23,26 +25,32 @@ const rowsSchema = {
   },
 }
 
-/** Shapes a large result under an id and returns the path scripts read it at. */
-async function shape(shapeMode: ShapeMode, id: string = "call_1", value: string = largeRows): Promise<string> {
+/** Shapes a large result under an id and returns what was decided, which has to be that it's stored. */
+async function store(
+  shapeMode: ShapeMode,
+  id: string = "call_1",
+  value: string = largeRows,
+): Promise<Extract<ToolResultOutcome, { stored: true }>> {
   const outcome = await shapeMode.handleToolResult(id, value)
-  if (!outcome.shaped) {
+  if (!outcome.stored) {
     throw new Error(`Expected the result to be shaped, got "${outcome.reason}"`)
   }
-  return outcome.path
+  return outcome
 }
 
-/**
- * A ShapeMode whose sandbox is a fake one, built on the same file system: a custom sandbox
- * only finds the results when it was given the file system ShapeMode writes to.
- */
+/** Shapes a large result under an id and returns the path scripts read it at. */
+async function shape(shapeMode: ShapeMode, id: string = "call_1", value: string = largeRows): Promise<string> {
+  return (await store(shapeMode, id, value)).path
+}
+
+/** A ShapeMode whose sandbox is a fake one, and the file system it saves results in. */
 function withFakeSandbox(script?: FakeScript): {
   fileSystem: RecordingFileSystem
   sandbox: FakeSandbox
   shapeMode: ShapeMode
 } {
   const fileSystem = new RecordingFileSystem()
-  const sandbox = new FakeSandbox(fileSystem, script)
+  const sandbox = new FakeSandbox(script)
   return { fileSystem, sandbox, shapeMode: new ShapeMode({ fileSystem, sandbox }) }
 }
 
@@ -51,28 +59,26 @@ describe("ShapeMode.handleToolResult", () => {
     it("returns a result below the threshold unchanged", async () => {
       const fileSystem = new RecordingFileSystem()
       const outcome = await new ShapeMode({ fileSystem }).handleToolResult("call_1", '{"a":1}')
-      expect(outcome).toEqual({ shaped: false, content: '{"a":1}', reason: "below_threshold" })
+      expect(outcome).toEqual({ stored: false, reason: "below_threshold" })
       expect(fileSystem.data.size).toBe(0)
     })
 
     it("returns a result exactly at the threshold unchanged", async () => {
       const shapeMode = new ShapeMode({ threshold: 10, estimateTokens: (): number => 10 })
       await expect(shapeMode.handleToolResult("call_1", largeRows)).resolves.toEqual({
-        shaped: false,
-        content: largeRows,
+        stored: false,
         reason: "below_threshold",
       })
     })
 
     it("shapes a result one token above the threshold", async () => {
       const shapeMode = new ShapeMode({ threshold: 10, estimateTokens: (): number => 11 })
-      await expect(shapeMode.handleToolResult("call_1", largeRows)).resolves.toMatchObject({ shaped: true })
+      await expect(shapeMode.handleToolResult("call_1", largeRows)).resolves.toMatchObject({ stored: true })
     })
 
     it("returns an empty string unchanged", async () => {
       await expect(new ShapeMode().handleToolResult("call_1", "")).resolves.toEqual({
-        shaped: false,
-        content: "",
+        stored: false,
         reason: "below_threshold",
       })
     })
@@ -89,8 +95,7 @@ describe("ShapeMode.handleToolResult", () => {
       const fileSystem = new RecordingFileSystem()
       const shapeMode = new ShapeMode({ fileSystem, threshold: 0 })
       await expect(shapeMode.handleToolResult("call_1", value)).resolves.toEqual({
-        shaped: false,
-        content: value,
+        stored: false,
         reason: "not_object_or_array",
       })
       expect(fileSystem.data.size).toBe(0)
@@ -103,7 +108,7 @@ describe("ShapeMode.handleToolResult", () => {
     it("reports the id it was given, the path and the schema of the stored result", async () => {
       const outcome = await new ShapeMode().handleToolResult("call_1", largeRows)
       expect(outcome).toEqual({
-        shaped: true,
+        stored: true,
         content: expect.any(String),
         id: "call_1",
         path: "tool-results/call_1",
@@ -113,7 +118,7 @@ describe("ShapeMode.handleToolResult", () => {
 
     it("gives the model the same schema and path, plus a hint", async () => {
       const outcome = await new ShapeMode().handleToolResult("call_1", largeRows)
-      if (!outcome.shaped) {
+      if (!outcome.stored) {
         throw new Error("Expected a shaped outcome")
       }
       const forTheModel = JSON.parse(outcome.content)
@@ -125,14 +130,14 @@ describe("ShapeMode.handleToolResult", () => {
     it("saves the result in the results directory of the file system it was given", async () => {
       const fileSystem: FileSystem = Object.assign(new RecordingFileSystem(), { resultsDir: "data" })
       const outcome = await new ShapeMode({ fileSystem }).handleToolResult("call_1", largeRows)
-      expect(outcome).toMatchObject({ shaped: true, path: "data/call_1" })
+      expect(outcome).toMatchObject({ stored: true, path: "data/call_1" })
       await expect(readText(fileSystem, "data/call_1")).resolves.toBe(largeRows)
     })
 
     it("tells the model which tool to call and how to read this result", async () => {
       const shapeMode = new ShapeMode()
       const outcome = await shapeMode.handleToolResult("call_1", largeRows)
-      if (!outcome.shaped) {
+      if (!outcome.stored) {
         throw new Error("Expected a shaped outcome")
       }
       const { hint } = JSON.parse(outcome.content)
@@ -141,13 +146,13 @@ describe("ShapeMode.handleToolResult", () => {
     })
 
     it("names the custom tool in the hint when toolName is set", async () => {
-      const outcome = await new ShapeMode({ toolName: "query_results" }).handleToolResult("call_1", largeRows)
+      const outcome = await store(new ShapeMode({ toolName: "query_results" }))
       expect(JSON.parse(outcome.content).hint).toContain("call query_results")
       expect(outcome.content).not.toContain("run_script")
     })
 
     it("gives the model much less text than it received", async () => {
-      const outcome = await new ShapeMode().handleToolResult("call_1", largeRows)
+      const outcome = await store(new ShapeMode())
       expect(outcome.content.length).toBeLessThan(largeRows.length / 10)
     })
 
@@ -161,7 +166,7 @@ describe("ShapeMode.handleToolResult", () => {
     it("saves a result under an id that holds a slash in a subfolder", async () => {
       const fileSystem = new RecordingFileSystem()
       const outcome = await new ShapeMode({ fileSystem }).handleToolResult("thread_1/call_1", largeRows)
-      expect(outcome).toMatchObject({ shaped: true, path: "tool-results/thread_1/call_1" })
+      expect(outcome).toMatchObject({ stored: true, path: "tool-results/thread_1/call_1" })
       await expect(fileSystem.readdir("tool-results")).resolves.toEqual(["thread_1"])
     })
 
@@ -175,7 +180,7 @@ describe("ShapeMode.handleToolResult", () => {
     ])("returns the data and stores nothing when the id %s", async (_label, id) => {
       const fileSystem = new RecordingFileSystem()
       const outcome = await new ShapeMode({ fileSystem }).handleToolResult(id, largeRows)
-      expect(outcome).toMatchObject({ shaped: false, content: largeRows, reason: "error" })
+      expect(outcome).toMatchObject({ stored: false, reason: "error" })
       expect(fileSystem.data.size).toBe(0)
     })
 
@@ -198,7 +203,7 @@ describe("ShapeMode.handleToolResult", () => {
     it("shapes a large object as well as a large array", async () => {
       const value = JSON.stringify({ rows: JSON.parse(largeRows) })
       await expect(new ShapeMode().handleToolResult("call_1", value)).resolves.toMatchObject({
-        shaped: true,
+        stored: true,
         schema: { type: "object", properties: { rows: { type: "array" } } },
       })
     })
@@ -210,8 +215,7 @@ describe("ShapeMode.handleToolResult", () => {
     it("returns the data when the schema is not small enough", async () => {
       const fileSystem = new RecordingFileSystem()
       await expect(new ShapeMode({ fileSystem }).handleToolResult("call_1", largeUniqueKeys)).resolves.toEqual({
-        shaped: false,
-        content: largeUniqueKeys,
+        stored: false,
         reason: "schema_too_large",
       })
       expect(fileSystem.data.size).toBe(0)
@@ -220,7 +224,7 @@ describe("ShapeMode.handleToolResult", () => {
     it("shapes when the ratio is exactly maxRatio", async () => {
       await expect(new ShapeMode({ maxRatio: rowsRatio }).handleToolResult("call_1", largeRows)).resolves.toMatchObject(
         {
-          shaped: true,
+          stored: true,
         },
       )
     })
@@ -228,7 +232,7 @@ describe("ShapeMode.handleToolResult", () => {
     it("returns the data when the ratio is just above maxRatio", async () => {
       const shapeMode = new ShapeMode({ maxRatio: rowsRatio - 0.0001 })
       await expect(shapeMode.handleToolResult("call_1", largeRows)).resolves.toMatchObject({
-        shaped: false,
+        stored: false,
         reason: "schema_too_large",
       })
     })
@@ -243,9 +247,9 @@ describe("ShapeMode.handleToolResult", () => {
 
     it("follows the threshold option", async () => {
       const value = JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ n: i })))
-      await expect(new ShapeMode().handleToolResult("call_1", value)).resolves.toMatchObject({ shaped: false })
+      await expect(new ShapeMode().handleToolResult("call_1", value)).resolves.toMatchObject({ stored: false })
       await expect(new ShapeMode({ threshold: 10 }).handleToolResult("call_1", value)).resolves.toMatchObject({
-        shaped: true,
+        stored: true,
       })
     })
   })
@@ -259,8 +263,7 @@ describe("ShapeMode.handleToolResult", () => {
         },
       })
       await expect(shapeMode.handleToolResult("call_1", largeRows)).resolves.toEqual({
-        shaped: false,
-        content: largeRows,
+        stored: false,
         reason: "error",
         error,
       })
@@ -273,8 +276,7 @@ describe("ShapeMode.handleToolResult", () => {
         throw error
       }
       await expect(new ShapeMode({ fileSystem }).handleToolResult("call_1", largeRows)).resolves.toEqual({
-        shaped: false,
-        content: largeRows,
+        stored: false,
         reason: "error",
         error,
       })
@@ -289,6 +291,23 @@ describe("ShapeMode.runScriptToolDefinition", () => {
 
   it("follows the toolName option", () => {
     expect(new ShapeMode({ toolName: "query_results" }).runScriptToolDefinition.name).toBe("query_results")
+  })
+
+  it("tells the model about a feature that was added, and lets scripts call it", async () => {
+    const today = {
+      name: "today",
+      usage: "today()",
+      parameters: [],
+      answersJson: false,
+      global: true,
+      doc: "`await today()` gives the date of the day.",
+      run: async (): Promise<string> => "2026-12-22",
+    }
+    const shapeMode = new ShapeMode({ features: [today] })
+    const { description } = shapeMode.runScriptToolDefinition
+    expect(description).toContain("`await today()` gives the date of the day.\nThe result contains")
+    expect(description).toContain("await jq(path, filter)")
+    await expect(shapeMode.runScript({ code: "return await today()" })).resolves.toBe("2026-12-22")
   })
 
   it("carries the description and input schema for the model", () => {
@@ -515,7 +534,7 @@ describe("ShapeMode.runScript", () => {
       stat: missing,
       unlink: missing,
     }
-    const sandbox = new FakeSandbox(fileSystem, async (getData) => getData("abc"))
+    const sandbox = new FakeSandbox(async (getData) => getData("abc"))
 
     await expect(new ShapeMode({ sandbox, fileSystem }).runScript({ code: "" })).resolves.toBe(
       "Script failed (runtime): Nothing at tool-results/abc: fetch it again.",
@@ -538,12 +557,73 @@ describe("ShapeMode.runScript", () => {
     await expect(shapeMode.runScript({ code: "" })).resolves.toBe("500")
   })
 
-  it("does not find the results when the sandbox was built on another file system", async () => {
-    const sandbox = new FakeSandbox(new RecordingFileSystem(), async (getData) => getData("call_1"))
+  it("gives a sandbox passed on its own the files it saved: a sandbox holds none", async () => {
+    const sandbox = new FakeSandbox(async (getData) => ((await getData("call_1")) as unknown[]).length)
     const shapeMode = new ShapeMode({ sandbox })
     await shape(shapeMode)
 
-    await expect(shapeMode.runScript({ code: "" })).resolves.toContain("No such file: tool-results/call_1.")
+    await expect(shapeMode.runScript({ code: "" })).resolves.toBe("500")
+  })
+
+  it("gives each scope its own files, with the same settings", async () => {
+    const fileSystem = new InMemoryFileSystem()
+    const shapeMode = new ShapeMode({ fileSystem, toolName: "query" })
+    const a = shapeMode.scope("thread-a")
+    const b = shapeMode.scope("thread-b")
+    await a.handleToolResult("call_1", largeCustomers)
+
+    const count = { code: 'return (await fs.readdir("tool-results")).length' }
+    await expect(a.runScript(count)).resolves.toBe("1")
+    await expect(b.runScript(count)).resolves.toBe("0")
+    expect(() => shapeMode.scope("a/b")).toThrow("Invalid scope")
+    await expect(fileSystem.readdir("tool-results")).resolves.toEqual(["thread-a"])
+    expect(a.runScriptToolDefinition).toEqual(shapeMode.runScriptToolDefinition)
+  })
+
+  it("lets one sandbox serve two instances, each with its own files", async () => {
+    const sandbox = new FakeSandbox(async (getData) => ((await getData("call_1")) as unknown[]).length)
+    const withRows = new ShapeMode({ sandbox })
+    const empty = new ShapeMode({ sandbox })
+    await shape(withRows)
+
+    await expect(withRows.runScript({ code: "" })).resolves.toBe("500")
+    await expect(empty.runScript({ code: "" })).resolves.toContain("No such file: tool-results/call_1.")
+  })
+
+  describe("an output above the threshold", () => {
+    it("is cut, and the model is told how large it was and how to get less", async () => {
+      const sandbox = new FixedSandbox({ ok: true, result: largeRows, logs: [] })
+      const output = await new ShapeMode({ sandbox, threshold: 100 }).runScript({ code: "" })
+
+      const [kept, note] = output.split("\n\n[")
+      expect(largeRows.startsWith(kept as string)).toBe(true)
+      expect(kept).toHaveLength(299)
+      expect(note).toBe(
+        `Output cut: it was about ${Math.ceil(largeRows.length / 3)} tokens, and a script can send back 100 at most. ` +
+          "Return less: filter, count or aggregate in the script, " +
+          "or save the whole value with fs.writeFile in scratch and return a summary.]",
+      )
+    })
+
+    it("counts the logs with the output", async () => {
+      const logs = [{ level: "log" as const, content: largeText }]
+      const sandbox = new FixedSandbox({ ok: true, result: "1", logs })
+      const output = await new ShapeMode({ sandbox, threshold: 100 }).runScript({ code: "" })
+      expect(output).toContain("[Output cut: ")
+      expect(output.length).toBeLessThan(600)
+    })
+
+    it("does not offer to save the value when scripts can't write", async () => {
+      const fileSystem: FileSystem = Object.assign(new RecordingFileSystem(), { writeDir: undefined })
+      const sandbox = new FakeSandbox(async () => largeText)
+      const output = await new ShapeMode({ fileSystem, sandbox, threshold: 100 }).runScript({ code: "" })
+      expect(output).toContain("Return less: filter, count or aggregate in the script.]")
+    })
+
+    it("leaves an output at the threshold as it is", async () => {
+      const sandbox = new FixedSandbox({ ok: true, result: "x".repeat(300), logs: [] })
+      await expect(new ShapeMode({ sandbox, threshold: 100 }).runScript({ code: "" })).resolves.toBe("x".repeat(300))
+    })
   })
 
   it("returns the script output on success", async () => {
@@ -634,7 +714,7 @@ describe("ShapeMode.runScript", () => {
 
     it("runs the very call the hint gives to the model", async () => {
       const shapeMode = new ShapeMode()
-      const outcome = await shapeMode.handleToolResult("call_1", largeRows)
+      const outcome = await store(shapeMode)
       const call = /reads it with (.*)\.$/.exec(JSON.parse(outcome.content).hint)?.[1]
 
       await expect(shapeMode.runScript({ code: `return (${call}).length` })).resolves.toBe("500")
@@ -759,7 +839,7 @@ describe("ShapeMode.runScript", () => {
 
     it("applies the limits of the sandbox it was given", async () => {
       const fileSystem = new RecordingFileSystem()
-      const sandbox = new QuickJSSandbox(fileSystem, { timeoutMs: 20 })
+      const sandbox = new QuickJSSandbox({ timeoutMs: 20 })
       await expect(new ShapeMode({ fileSystem, sandbox }).runScript({ code: "while (true) {}" })).resolves.toBe(
         "Script failed (timeout): The script did not finish within 20ms.",
       )

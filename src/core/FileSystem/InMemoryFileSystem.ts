@@ -1,3 +1,4 @@
+import { FileSystemError } from "./FileSystemError.js"
 import type { FileSystem } from "./types.js"
 
 /**
@@ -29,10 +30,8 @@ export class InMemoryFileSystem implements FileSystem {
     const bytes = this.getFile(path)
     const { start = 0, end = Number.POSITIVE_INFINITY } = options
 
-    /**
-     * Everything is in memory already, so there's nothing to gain from small pieces. We're cutting
-     * the way Node does anyway: whoever tests against this sees a file arrive in several pieces.
-     */
+    // Everything is in memory already, so there's nothing to gain from small pieces. We're cutting
+    // the way Node does anyway: whoever tests against this sees a file arrive in several pieces.
     const stop = Math.min(end + 1, bytes.byteLength)
     for (let from = start; from < stop; from += PIECE_BYTES) {
       yield bytes.subarray(from, Math.min(from + PIECE_BYTES, stop))
@@ -41,37 +40,31 @@ export class InMemoryFileSystem implements FileSystem {
 
   public async writeFile(path: string, content: string | Uint8Array): Promise<void> {
     if (this.isDirectory(path)) {
-      throw new Error(`${path} is a directory: a file can't take its name.`)
+      throw new FileSystemError("EISDIR", path)
     }
 
-    /**
-     * A file can't be used as a directory: `scratch/a.txt/b.txt` is refused when `scratch/a.txt` is a file.
-     */
+    // A file can't be used as a directory: `scratch/a.txt/b.txt` is refused when `scratch/a.txt` is a file.
     for (let slash = path.indexOf("/"); slash !== -1; slash = path.indexOf("/", slash + 1)) {
       const parent = path.slice(0, slash)
       if (this.files.has(parent)) {
-        throw new Error(`${parent} is a file: it can't hold other files.`)
+        throw new FileSystemError("ENOTDIR", parent)
       }
     }
 
-    /**
-     * We're keeping our own copy of the bytes: the caller is free to reuse its buffer afterwards.
-     * `slice` wouldn't do: on a Node `Buffer`, it gives a window on the same memory.
-     */
+    // We're keeping our own copy of the bytes: the caller is free to reuse its buffer afterwards.
+    // `slice` wouldn't do: on a Node `Buffer`, it gives a window on the same memory.
     this.files.set(path, typeof content === "string" ? new TextEncoder().encode(content) : new Uint8Array(content))
   }
 
   public async readdir(path: string): Promise<string[]> {
     if (this.files.has(path)) {
-      throw new Error(`${path} is a file: use fs.readFile.`)
+      throw new FileSystemError("ENOTDIR", path)
     }
     if (!this.isDirectory(path)) {
-      throw new Error(`No such directory: ${path}.`)
+      throw new FileSystemError("ENOENT", path)
     }
 
-    /**
-     * Only what the directory holds directly: `reports` for `scratch/reports/open.json`, once.
-     */
+    // Only what the directory holds directly: `reports` for `scratch/reports/open.json`, once.
     const prefix = `${path}/`
     const names = new Set<string>()
     for (const file of this.files.keys()) {
@@ -100,8 +93,7 @@ export class InMemoryFileSystem implements FileSystem {
   }
 
   /**
-   * The content of a file, or the error that says why there's none. For a result, the data may be gone:
-   * we're saying how to recover.
+   * The content of a file, or the error that says why there's none.
    */
   private getFile(path: string): Uint8Array {
     const content = this.files.get(path)
@@ -109,9 +101,8 @@ export class InMemoryFileSystem implements FileSystem {
       return content
     }
     if (this.isDirectory(path)) {
-      throw new Error(`${path} is a directory: use fs.readdir.`)
+      throw new FileSystemError("EISDIR", path)
     }
-    const recover = path.startsWith(`${this.resultsDir}/`) ? " It may have expired: call the original tool again." : ""
-    throw new Error(`No such file: ${path}.${recover}`)
+    throw new FileSystemError("ENOENT", path)
   }
 }
