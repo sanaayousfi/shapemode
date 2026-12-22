@@ -183,6 +183,8 @@ A piece that only points to a file (a URL, the id of a file kept by a provider) 
 
 ## Usage with the Vercel AI SDK
 
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
 ```bash
 pnpm add shapemode ai
 ```
@@ -206,6 +208,8 @@ The AI SDK calls `toModelOutput` each time it builds messages for the model, wit
 It takes the same [options](#options), or a `ShapeMode`. To keep conversations apart in one store, give each its scope: `shapeModeTools(tools, shapeMode.scope(chatId))`.
 
 ## Usage with the OpenAI SDK
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
 
 ```bash
 pnpm add shapemode openai
@@ -281,6 +285,8 @@ If you build the messages yourself, pass them through `handleToolMessage` or `ha
 
 ## Usage with the OpenAI Agents SDK
 
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
 ```bash
 pnpm add shapemode @openai/agents
 ```
@@ -309,6 +315,8 @@ Some tools are left as they are:
 It takes the same [options](#options), or a `ShapeMode`. To keep conversations apart in one store, give each its scope: `shapeModeTools(tools, shapeMode.scope(conversationId))`.
 
 ## Usage with the Anthropic SDK
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
 
 ```bash
 pnpm add shapemode @anthropic-ai/sdk
@@ -342,6 +350,8 @@ If you build the `tool_result` blocks yourself, pass them through `handleToolRes
 
 ## Usage with the Claude Agent SDK
 
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
 ```bash
 pnpm add shapemode @anthropic-ai/claude-agent-sdk
 ```
@@ -374,6 +384,8 @@ Use one instance per conversation, or `shapeMode.scope(conversationId)` to keep 
 
 ## Usage with AWS Bedrock
 
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
+
 ```bash
 pnpm add shapemode @aws-sdk/client-bedrock-runtime
 ```
@@ -405,6 +417,8 @@ A tool returns a list of blocks. A large `text` or `json` block is replaced by a
 If you build the `toolResult` blocks yourself, pass them through `handleToolResult`. One with the `error` status is left alone.
 
 ## Usage with Bedrock Agents
+
+> Alpha: tested with fakes only, not yet against the real API. See the [roadmap](#roadmap).
 
 ```bash
 pnpm add shapemode @aws-sdk/client-bedrock-agent-runtime
@@ -773,7 +787,8 @@ It also leaves your agent as it is: normal tool calling, plus one tool.
 - [x] Node-like `fs`: encodings, `Buffer`, `createReadStream` for files too large to load
 - [x] Export `InMemoryFileSystem` and `QuickJSSandbox`, so limits can be set without writing a sandbox
 - [x] Files in the formats of Anthropic and OpenAI, read by code shared between adapters
-- [x] Adapters for the Vercel AI SDK, the OpenAI SDK and Agents SDK, the Anthropic SDK and Claude Agent SDK, AWS Bedrock and Bedrock Agents
+- [x] Adapters for the Vercel AI SDK, the OpenAI SDK and Agents SDK, the Anthropic SDK and Claude Agent SDK, AWS Bedrock and Bedrock Agents, in alpha
+- [ ] Take these adapters out of alpha: an integration test against the real API for each, the README examples run, the peer dependency ranges checked. For the Claude Agent SDK, that the agent takes the output the hook replaces. For Bedrock Agents, the limit on a function description and the return of control loop
 - [ ] File lifetime: expiry, size bound, one scope per conversation. Later, the agent may decide what to keep
 - [ ] Options validation
 - [x] Script logs and error line returned to the model
