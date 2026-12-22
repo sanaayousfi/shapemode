@@ -13,8 +13,9 @@
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "allowJs": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "unit__tests", "vitest.config.ts"]
+  "include": ["src", "unit__tests", "integration__tests", "vitest.config.ts", "vitest.integration.config.ts"]
 }

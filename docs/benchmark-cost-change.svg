@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 620" width="800" height="620" role="img" aria-labelledby="t d"><title id="t">Cost change with shapemode, per case</title><desc id="d">Shapemode is 73% to 93% cheaper from 300 rows up, and 10% to 90% more expensive on small results and data that must be read whole.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.bg{fill:#ffffff}.t{fill:#1a1a1a;font-size:15px;font-weight:600}.l{fill:#1a1a1a;font-size:12px}.m{fill:#666666;font-size:12px}.v{fill:#1a1a1a;font-size:11px}
+.g{stroke:#e7e7e7;stroke-width:1}.a{stroke:#c2c2c2;stroke-width:1}
+.s1{fill:#257de0}.s2{fill:#f47230}.p1{stroke:#257de0}.p2{stroke:#f47230}.ring{stroke:#ffffff}
+@media (prefers-color-scheme:dark){.bg{fill:#191919}.t,.l,.v{fill:#efefef}.m{fill:#9c9c9c}.g{stroke:#303030}.a{stroke:#474747}
+.s1{fill:#338ced}.s2{fill:#e76624}.p1{stroke:#338ced}.p2{stroke:#e76624}.ring{stroke:#191919}}
+</style>
+<rect class="bg" width="800" height="620"/>
+<text class="t" x="20" y="30">Cost change with shapemode, per case</text>
+<text class="m" x="20" y="50">Left of zero is cheaper, right is more expensive. One run per case.</text>
+<rect class="s1" x="20" y="64" width="10" height="10" rx="2"/><text class="m" x="36" y="73">Opus 5.5</text>
+<rect class="s2" x="110" y="64" width="10" height="10" rx="2"/><text class="m" x="126" y="73">Sonnet 5.5</text>
+<line class="g" x1="262.0" y1="86" x2="262.0" y2="576"/>
+<text class="m" x="262.0" y="594" text-anchor="middle">-100%</text>
+<line class="g" x1="379.0" y1="86" x2="379.0" y2="576"/>
+<text class="m" x="379.0" y="594" text-anchor="middle">-50%</text>
+<line class="a" x1="496.0" y1="86" x2="496.0" y2="576"/>
+<text class="m" x="496.0" y="594" text-anchor="middle">0%</text>
+<line class="g" x1="613.0" y1="86" x2="613.0" y2="576"/>
+<text class="m" x="613.0" y="594" text-anchor="middle">+50%</text>
+<line class="g" x1="730.0" y1="86" x2="730.0" y2="576"/>
+<text class="m" x="730.0" y="594" text-anchor="middle">+100%</text>
+<text class="l" x="238" y="114" text-anchor="end">Look one order up, 30 orders</text>
+<path class="s1" d="M496.0 98H527.1a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="535.6" y="108" text-anchor="start">+15%</text>
+<path class="s2" d="M496.0 112H522.5a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="530.9" y="122" text-anchor="start">+13%</text>
+<text class="l" x="238" y="158" text-anchor="end">Add a column up, 30 orders</text>
+<path class="s1" d="M496.0 142H637.1a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="645.5" y="152" text-anchor="start">+62%</text>
+<path class="s2" d="M496.0 156H562.2a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="570.6" y="166" text-anchor="start">+30%</text>
+<text class="l" x="238" y="202" text-anchor="end">Look one order up, 300 orders</text>
+<path class="s1" d="M496.0 186H303.4a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="295.0" y="196" text-anchor="end">-84%</text>
+<path class="s2" d="M496.0 200H298.8a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="290.3" y="210" text-anchor="end">-86%</text>
+<text class="l" x="238" y="246" text-anchor="end">Count rows, 300 orders</text>
+<path class="s1" d="M496.0 230H322.2a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="313.7" y="240" text-anchor="end">-76%</text>
+<path class="s2" d="M496.0 244H319.9a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="311.4" y="254" text-anchor="end">-77%</text>
+<text class="l" x="238" y="290" text-anchor="end">Add a column up, 300 orders</text>
+<path class="s1" d="M496.0 274H326.8a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="318.4" y="284" text-anchor="end">-74%</text>
+<path class="s2" d="M496.0 288H315.1a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="306.7" y="298" text-anchor="end">-79%</text>
+<text class="l" x="238" y="334" text-anchor="end">Add a column up, 1,000 orders</text>
+<path class="s1" d="M496.0 318H284.7a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="276.3" y="328" text-anchor="end">-92%</text>
+<path class="s2" d="M496.0 332H282.4a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="274.0" y="342" text-anchor="end">-93%</text>
+<text class="l" x="238" y="378" text-anchor="end">A tool with a small result</text>
+<path class="s1" d="M496.0 362H651.1a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="659.5" y="372" text-anchor="start">+68%</text>
+<path class="s2" d="M496.0 376H702.6a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="711.0" y="386" text-anchor="start">+90%</text>
+<text class="l" x="238" y="422" text-anchor="end">Add a column up, non-uniform data</text>
+<path class="s1" d="M496.0 406H329.2a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="320.8" y="416" text-anchor="end">-73%</text>
+<path class="s2" d="M496.0 420H322.2a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="313.7" y="430" text-anchor="end">-76%</text>
+<text class="l" x="238" y="466" text-anchor="end">Judge every review, 80 reviews</text>
+<path class="s1" d="M496.0 450H634.7a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="643.1" y="460" text-anchor="start">+61%</text>
+<path class="s2" d="M496.0 464H515.4a4 4 0 0 1 4 4v4a4 4 0 0 1 -4 4H496.0Z"/>
+<text class="v" x="523.8" y="474" text-anchor="start">+10%</text>
+<text class="l" x="238" y="510" text-anchor="end">Filter, then judge, 400 reviews</text>
+<path class="s1" d="M496.0 494H322.2a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="313.7" y="504" text-anchor="end">-76%</text>
+<path class="s2" d="M496.0 508H324.5a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="316.0" y="518" text-anchor="end">-75%</text>
+<text class="l" x="238" y="554" text-anchor="end">Three questions, caching on</text>
+<path class="s1" d="M496.0 538H303.4a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="295.0" y="548" text-anchor="end">-84%</text>
+<path class="s2" d="M496.0 552H298.8a4 4 0 0 0 -4 4v4a4 4 0 0 0 4 4H496.0Z"/>
+<text class="v" x="290.3" y="562" text-anchor="end">-86%</text>
+</svg>

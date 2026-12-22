@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380" width="800" height="380" role="img" aria-labelledby="t d"><title id="t">Cost of one question by data size</title><desc id="d">Without shapemode the cost grows from 3 cents at 30 orders to 61 cents at 1,000. With shapemode it stays at about 5 cents.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.bg{fill:#ffffff}.t{fill:#1a1a1a;font-size:15px;font-weight:600}.l{fill:#1a1a1a;font-size:12px}.m{fill:#666666;font-size:12px}.v{fill:#1a1a1a;font-size:11px}
+.g{stroke:#e7e7e7;stroke-width:1}.a{stroke:#c2c2c2;stroke-width:1}
+.s1{fill:#257de0}.s2{fill:#f47230}.p1{stroke:#257de0}.p2{stroke:#f47230}.ring{stroke:#ffffff}
+@media (prefers-color-scheme:dark){.bg{fill:#191919}.t,.l,.v{fill:#efefef}.m{fill:#9c9c9c}.g{stroke:#303030}.a{stroke:#474747}
+.s1{fill:#338ced}.s2{fill:#e76624}.p1{stroke:#338ced}.p2{stroke:#e76624}.ring{stroke:#191919}}
+</style>
+<rect class="bg" width="800" height="380"/>
+<text class="t" x="20" y="30">Cost of one question by data size</text>
+<text class="m" x="20" y="50">"Add a column up" on Opus 5.5. One run per size.</text>
+<line class="a" x1="70" y1="300.0" x2="640" y2="300.0"/><text class="m" x="62" y="304.0" text-anchor="end">$0.00</text>
+<line class="g" x1="70" y1="267.1" x2="640" y2="267.1"/><text class="m" x="62" y="271.1" text-anchor="end">$0.10</text>
+<line class="g" x1="70" y1="234.3" x2="640" y2="234.3"/><text class="m" x="62" y="238.3" text-anchor="end">$0.20</text>
+<line class="g" x1="70" y1="201.4" x2="640" y2="201.4"/><text class="m" x="62" y="205.4" text-anchor="end">$0.30</text>
+<line class="g" x1="70" y1="168.6" x2="640" y2="168.6"/><text class="m" x="62" y="172.6" text-anchor="end">$0.40</text>
+<line class="g" x1="70" y1="135.7" x2="640" y2="135.7"/><text class="m" x="62" y="139.7" text-anchor="end">$0.50</text>
+<line class="g" x1="70" y1="102.9" x2="640" y2="102.9"/><text class="m" x="62" y="106.9" text-anchor="end">$0.60</text>
+<line class="g" x1="70" y1="70.0" x2="640" y2="70.0"/><text class="m" x="62" y="74.0" text-anchor="end">$0.70</text>
+<text class="m" x="86.3" y="318" text-anchor="middle">30</text>
+<text class="m" x="232.9" y="318" text-anchor="middle">300</text>
+<text class="m" x="612.9" y="318" text-anchor="middle">1,000</text>
+<text class="m" x="355.0" y="342" text-anchor="middle">Orders returned by the tool</text>
+<path class="p1" d="M86.3 289.9 L232.9 236.2 L612.9 98.8" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="p2" d="M86.3 283.8 L232.9 283.7 L612.9 283.2" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>
+<circle class="s1 ring" cx="86.3" cy="289.9" r="5" stroke-width="2"/>
+<circle class="s1 ring" cx="232.9" cy="236.2" r="5" stroke-width="2"/>
+<circle class="s1 ring" cx="612.9" cy="98.8" r="5" stroke-width="2"/>
+<rect class="s2 ring" x="81.3" y="278.8" width="10" height="10" stroke-width="2"/>
+<rect class="s2 ring" x="227.9" y="278.7" width="10" height="10" stroke-width="2"/>
+<rect class="s2 ring" x="607.9" y="278.2" width="10" height="10" stroke-width="2"/>
+<text class="v" x="224.9" y="226.2" text-anchor="end">$0.19</text>
+<text class="l" x="624.9" y="96.8">Without shapemode</text><text class="v" x="624.9" y="111.8">$0.61</text>
+<text class="l" x="624.9" y="281.2">With shapemode</text><text class="v" x="624.9" y="296.2">$0.05</text>
+</svg>

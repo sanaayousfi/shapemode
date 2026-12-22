@@ -1,38 +1,32 @@
-import { InMemoryStore } from "./InMemoryStore.js"
-import { InProcessSandbox } from "./InProcessSandbox.js"
+import { InMemoryFileSystem } from "./FileSystem/InMemoryFileSystem.js"
 import { DEFAULT_RUN_SCRIPT_TOOL_NAME } from "./runScriptToolDefinition.js"
-import type { SandboxLimits, ShapeModeOptions } from "./types.js"
-import { estimateTokens as defaultEstimateTokens } from "./utils.js"
+import { QuickJSSandbox } from "./Sandbox/QuickJS/QuickJSSandbox.js"
+import { estimateTokens as defaultEstimateTokens } from "./tokens.js"
+import type { ResolvedOptions, ShapeModeOptions } from "./types.js"
 
 /**
  * Fills in everything the user didn't provide, so the rest of the code never has to deal with missing options.
  */
-export function resolveOptions(options?: Partial<ShapeModeOptions>): ShapeModeOptions {
+export function resolveOptions(options: ShapeModeOptions = {}): ResolvedOptions {
   const {
     estimateTokens = defaultEstimateTokens, // defaultEstimateTokens is just dividing length by 3 it's good enough.
+    features = [],
     maxRatio = 0.5,
-    sandbox = new InProcessSandbox(),
-    store = new InMemoryStore(),
-    threshold = 2000,
+    storeImages = true,
+    threshold = 5000,
     toolName = DEFAULT_RUN_SCRIPT_TOOL_NAME,
-  } = options ?? {}
+  } = options
 
-  /**
-   * Limits are merged one by one. If the user only gives a memory cap,
-   * we still want our default timeout to apply.
-   */
-  const sandboxLimits: SandboxLimits = {
-    timeoutMs: options?.sandboxLimits?.timeoutMs ?? 30000,
-    memoryBytes: options?.sandboxLimits?.memoryBytes,
-  }
+  const { fileSystem = new InMemoryFileSystem(), sandbox = new QuickJSSandbox() } = options
 
   return {
     estimateTokens,
+    features,
     maxRatio,
     sandbox,
-    store,
+    fileSystem,
+    storeImages,
     threshold,
-    sandboxLimits,
     toolName,
   }
 }

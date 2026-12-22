@@ -43,14 +43,18 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check",
     "lint:fix": "biome check --write",
-    "test": "vitest run",
+    "test": "pnpm test:unit && pnpm test:integration",
+    "test:unit": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "benchmark": "SHAPEMODE_BENCHMARK=1 vitest run --config vitest.integration.config.ts",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "prepublishOnly": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@langchain/core": "^1.5.5",
+    "@langchain/anthropic": "^1.6.10",
+    "@langchain/core": "^1.5.6",
     "@langchain/langgraph": "^1.8.1",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
@@ -71,8 +75,11 @@
     }
   },
   "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "^0.32.0",
     "genson-js": "^0.0.8",
+    "jq-wasm": "3.0.0-jq-1.8.2",
     "json-schema-typed": "^9.0.0",
+    "quickjs-emscripten-core": "^0.32.0",
     "zod": "^4.0.0"
   }
 }

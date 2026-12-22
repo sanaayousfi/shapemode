@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { estimateTokens, getId, getRatio, isObjectOrArray, tryParseJson } from "../../src/core/utils.js"
+import { describeJson, getRatio, isObjectOrArray, tryParseJson } from "../../src/core/describeJson.js"
 
 describe("tryParseJson", () => {
   it("parses JSON text", () => {
@@ -38,33 +38,6 @@ describe("isObjectOrArray", () => {
   })
 })
 
-describe("getId", () => {
-  it("returns a UUID v4", () => {
-    expect(getId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
-  })
-
-  it("returns a different id on every call", () => {
-    const ids = new Set(Array.from({ length: 1000 }, () => getId()))
-    expect(ids.size).toBe(1000)
-  })
-})
-
-describe("estimateTokens", () => {
-  it("counts one token per three characters", () => {
-    expect(estimateTokens("abc")).toBe(1)
-    expect(estimateTokens("abcdef")).toBe(2)
-  })
-
-  it("rounds up", () => {
-    expect(estimateTokens("a")).toBe(1)
-    expect(estimateTokens("abcd")).toBe(2)
-  })
-
-  it("returns 0 for an empty string", () => {
-    expect(estimateTokens("")).toBe(0)
-  })
-})
-
 describe("getRatio", () => {
   it("divides the schema length by the value length", () => {
     expect(getRatio("x".repeat(10), "x".repeat(100))).toBe(0.1)
@@ -81,5 +54,32 @@ describe("getRatio", () => {
 
   it("returns 0 for an empty value, to avoid dividing by zero", () => {
     expect(getRatio("schema", "")).toBe(0)
+  })
+})
+
+describe("describeJson", () => {
+  const rows = JSON.stringify(Array.from({ length: 50 }, (_, i) => ({ id: i, status: "open" })))
+
+  it("describes an object or an array by its schema", () => {
+    expect(describeJson(rows, 0.5)).toEqual({
+      described: true,
+      schema: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { id: { type: "integer" }, status: { type: "string" } },
+          required: ["id", "status"],
+        },
+      },
+    })
+  })
+
+  it.each(["not json", '"text"', "12", "null", "true"])("has nothing to say about %s", (text) => {
+    expect(describeJson(text, 0.5)).toEqual({ described: false, reason: "not_object_or_array" })
+  })
+
+  it("has nothing to say when the schema doesn't save enough", () => {
+    expect(describeJson(rows, 0.01)).toEqual({ described: false, reason: "schema_too_large" })
+    expect(describeJson('{"a":1}', 0.5)).toEqual({ described: false, reason: "schema_too_large" })
   })
 })
