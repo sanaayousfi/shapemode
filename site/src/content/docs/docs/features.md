@@ -3,6 +3,12 @@ title: Features
 description: What features are, how they work, and how to write your own.
 ---
 
+Inside a sandbox, a script can compute and nothing else. On its own it could not even read the result it was written for.
+
+To be useful it needs a few ways out: read a file, filter it, ask one of your services. Each one is a door you open on purpose, and you know exactly what goes through it.
+
+In shapemode, such a door is called a feature.
+
 ## What they do
 
 A feature is a function a script can call on top of the JavaScript language. It is answered outside the sandbox, so it can do what a script can't, like reading a file or calling one of your services.

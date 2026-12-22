@@ -1,40 +1,39 @@
 ---
 title: JSON Schema
-description: What the model receives in place of a large result, and how it is built.
+description: What a JSON schema is, why shapemode sends one to the model, and how it is built.
 ---
 
-## What the model receives
+JSON Schema is a standard way to describe the shape of JSON data: the keys an object has, the type of each value, what a list holds. A schema is itself written in JSON.
 
-When a tool returns a large JSON result, the model gets a description of it in place of the data. For 500 invoices, it receives this (about 500 characters for 23,000 characters of data):
+Take this customer:
+
+```json
+{ "id": "cus_1", "name": "Ada", "orders": 12 }
+```
+
+Its schema says what a customer looks like, without the values:
 
 ```json
 {
-  "schema": {
-    "type": "array",
-    "items": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "status": { "type": "string" },
-        "amount": { "type": "integer" }
-      },
-      "required": ["id", "status", "amount"]
-    }
+  "type": "object",
+  "properties": {
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "orders": { "type": "integer" }
   },
-  "path": "tool-results/call_1",
-  "hint": "The response was large. It was saved as a JSON file, and here is a JSON schema representing its shape. To work with the data, call run_script with a script that reads it with JSON.parse(await fs.readFile(\"tool-results/call_1\", \"utf8\"))."
+  "required": ["id", "name", "orders"]
 }
 ```
 
-- **`schema`** is a JSON schema of the result: its keys and their types.
-- **`path`** is where the result was saved.
-- **`hint`** tells the model what to do next, with the exact call that reads the file.
+A list of 10,000 customers has almost the same schema as a list of one: the size of a schema follows the shape of the data, not its length.
+
+shapemode sends a schema to the model in place of a large result, because a schema is what the model needs to write code against the data. To filter invoices by status, it has to know that the result is a list, that each item has a `status`, and that it is a string. With the schema, the model knows what is in the data. Without it, it would guess the keys, and its script would fail or return the wrong answer.
+
+Models also read JSON Schema well: it is the format the definitions of their tools are written in.
 
 ## How it is built
 
 The schema is read from the result that came back. The tool doesn't have to declare what it returns, which is why this works on tools you don't control.
-
-The size of a schema follows the shape of the data, not its length: 500 invoices and 50,000 invoices have the same schema.
 
 A schema says nothing about the values. To learn which statuses exist, the model writes a first [script](/docs/sandbox/#scripts) that lists them.
 

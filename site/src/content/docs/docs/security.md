@@ -1,15 +1,17 @@
 ---
 title: Security
 description: What a model-written script can and can't reach.
-# The pages that follow in the sidebar do not exist yet.
-next:
-  link: /docs/other-libraries/
-  label: Other libraries
 ---
+
+A model follows the text it reads, and it can't always tell your instructions from the content it was given. A web page, an email or a support ticket can hold a sentence written to be obeyed. This is called prompt injection.
+
+A tool result is such content. An agent that only talks can be made to say something wrong. An agent that writes and runs code can be made to do something wrong.
+
+shapemode has the model write code, so it is built on the idea that any script may be hostile.
 
 ## The risk
 
-Scripts are written by a model that has just read data you may not control. A tool result can talk the model into writing a harmful script.
+A script written after an injection could try to read your secrets, call the network, fill your disk or never stop.
 
 That is why a script never runs in your process, and why it reaches nothing but what shapemode hands it.
 

@@ -3,6 +3,12 @@ title: Files
 description: What happens to the files a tool returns, such as images, PDFs and CSVs.
 ---
 
+A tool doesn't always answer with text. One that takes a screenshot returns an image, one that exports a report returns a PDF or a CSV.
+
+A file travels inside the tool result as base64 text, which is a third larger than the file. A CSV of 1 MB is more than a million characters in the conversation, and the model can do little with them.
+
+So shapemode takes the file out of the result, saves it, and tells the model where it is. The model then works on it with a script.
+
 ## What the model receives
 
 A tool can return files: an image, a PDF, a CSV. Each one is saved and replaced, where it was, by its description:
@@ -25,7 +31,7 @@ A file has no schema. The description says where it is, what it is and how big i
 | One file          | `tool-results/<tool call id>`                    |
 | Several files     | `tool-results/<tool call id>/1`, `/2`, and so on |
 
-Files are always saved, whatever their size, unless they are images and you set [`storeImages`](/docs/options/) to `false`.
+Files are always saved, whatever their size, unless they are images and you set [`storeImages`](/docs/configuration/) to `false`.
 
 ## Formats
 

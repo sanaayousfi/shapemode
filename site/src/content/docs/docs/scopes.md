@@ -3,6 +3,12 @@ title: Scopes
 description: How each conversation gets its own files in a shared file system.
 ---
 
+An agent in production holds many conversations at once, for different users, with one file system behind them all.
+
+What a tool returned to one user must not be readable from the conversation of another. Each conversation needs its own space, closed to the others.
+
+In shapemode, that space is called a scope.
+
 ## Why
 
 Files are named after tool call ids, and a script can list a folder. In a file system shared by several conversations, a script of one conversation could read the results of another.

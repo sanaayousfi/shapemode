@@ -3,6 +3,12 @@ title: File system
 description: Where files are kept, what a script can do with them, and how to write your own file system.
 ---
 
+A file system is what keeps files and finds them again by their path. The disk of your computer has one. An S3 bucket or a database table can play the same part.
+
+shapemode needs one because a large result has to be kept somewhere between the moment a tool returns it and the moment a script reads it. The model only holds the path.
+
+It is not your disk. It is a small interface, with an in-memory version to get started, and you choose what is behind it.
+
 ## What it does
 
 The file system keeps the files shapemode works with, in two folders:

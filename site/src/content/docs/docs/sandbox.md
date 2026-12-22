@@ -3,11 +3,15 @@ title: Code sandbox
 description: What the sandbox does, the scripts it runs, and how to write your own.
 ---
 
+A sandbox is a closed place to run code you don't trust. The code can compute, but it can't reach what is around it: your files, your network, your environment variables. A browser does this with the JavaScript of every page you open.
+
+shapemode needs one because it runs code written by a model. That model has just read data you may not control, and a tool result can talk it into writing a harmful script.
+
+So a script never runs in your process. It runs in the sandbox, with only what shapemode hands it.
+
 ## What it does
 
 The sandbox runs the scripts the model writes, and returns their output or their failure.
-
-Scripts are written by a model that has just read data you may not control, so a tool result can talk the model into writing a harmful one. That is why they never run in your process.
 
 ## Scripts
 

@@ -1,5 +1,5 @@
 ---
-title: Options
+title: Configuration
 description: Every option of shapemode, with its default.
 prev:
   link: /docs/langchain/

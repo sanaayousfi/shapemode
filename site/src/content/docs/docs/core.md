@@ -1,6 +1,9 @@
 ---
 title: Core API
 description: The ShapeMode class, to plug shapemode into any agent framework.
+prev:
+  link: /docs/recipes/
+  label: Recipes
 ---
 
 The core has no framework dependency. The [LangChain middleware](/docs/langchain/) is built on it, and so is anything you write for another framework.
@@ -32,7 +35,7 @@ const output = await shapeMode.runScript({ code })
 
 Use one `ShapeMode` instance per agent: the three methods must be called on the same instance.
 
-`new ShapeMode(options)` takes the [options](/docs/options/), all optional.
+`new ShapeMode(options)` takes the [options](/docs/configuration/), all optional.
 
 ## `handleToolResult`
 

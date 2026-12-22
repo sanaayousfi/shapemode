@@ -73,8 +73,7 @@ export default defineConfig({
             soon("AWS Bedrock"),
           ],
         },
-        { label: "Options", slug: "docs/options" },
-        { label: "Core API", slug: "docs/core" },
+        { label: "Configuration", slug: "docs/configuration" },
         {
           label: "Concepts",
           items: [
@@ -93,6 +92,7 @@ export default defineConfig({
         {
           label: "Recipes",
           items: [
+            { label: "Overview", slug: "docs/recipes" },
             soon("S3", "File system"),
             soon("Redis", "File system"),
             soon("Postgres", "File system"),
@@ -105,6 +105,7 @@ export default defineConfig({
             soon("PDF text", "Feature"),
           ],
         },
+        { label: "Core API", slug: "docs/core" },
         { label: "Other libraries", slug: "docs/other-libraries" },
         {
           label: "Project",

@@ -39,6 +39,14 @@ Asking a model to process data is also a source of mistakes, or hallucinations. 
 
 With shape mode, code does the processing. Code is predictable and auditable: a script gives the same answer for the same data, and you can read it to see why it gave that answer.
 
+## When not to use shapemode
+
+When the model has to read the data to do its job. Judging the sentiment of customer reviews, summarising a thread or explaining a contract can't be done by code: the model needs the text itself, and going through a script only adds a step.
+
+Shape mode can still help before that step. A script can keep the reviews of last month, or the ones under three stars, and return only those for the model to read.
+
+When your tool results are small. Shape mode adds a tool to your agent, and its description is sent with every model call. If nothing is ever large enough to be replaced by its shape, you pay for it and get nothing back.
+
 ## How it works
 
 <Flow />

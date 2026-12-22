@@ -3,7 +3,17 @@ title: Filtering with jq
 description: Run a jq filter over a JSON file so that only what it keeps enters the sandbox.
 ---
 
-A script can run a [jq](https://jqlang.org) filter over a JSON file, in either folder. Only what the filter keeps enters the sandbox:
+[jq](https://jqlang.org) is a small language to query JSON, mostly known as a command-line tool. A jq program is called a filter: one line that says what to keep.
+
+```txt
+[.[] | select(.status == "open") | {id, total}]
+```
+
+This one reads a list, keeps the items whose status is open, and keeps two keys of each.
+
+To work on a JSON file, a script first has to load it whole into the sandbox, where memory is limited and parsing is slow. A jq filter runs outside the sandbox, on the file itself. The script only receives what the filter kept.
+
+A script can run a filter over a JSON file, in either folder:
 
 ```js
 const open = await jq(path, '[.[] | select(.status == "open") | {id, total}]')

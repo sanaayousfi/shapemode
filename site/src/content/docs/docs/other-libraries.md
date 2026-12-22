@@ -2,8 +2,8 @@
 title: Other libraries
 description: How shapemode compares to other ways of handling large tool results, and when to use them instead.
 prev:
-  link: /docs/security/
-  label: Security
+  link: /docs/core/
+  label: Core API
 next:
   link: /docs/benchmarks/
   label: Benchmarks

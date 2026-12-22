@@ -3,7 +3,14 @@ title: Threshold and ratio
 description: The two settings that decide whether the model gets a result or its schema.
 ---
 
-A schema only pays off on a large result, and only when it is much smaller than the data. Two settings decide: `threshold` and `maxRatio`.
+Models count text in tokens, which are pieces of words: a token is about three or four characters. The price of a model call is the number of tokens it reads and writes.
+
+Replacing a result by its schema saves the tokens of the result, but it has a cost of its own: the model makes one more call to write a script.
+
+So it is only worth it in two cases at once:
+
+- **The result is large.** The size above which shapemode acts is the threshold.
+- **The schema is much smaller than the data.** The largest share of the data a schema can take is the ratio.
 
 ## When a result is left alone
 
@@ -15,7 +22,7 @@ The model gets the original result, untouched, when:
 - the tool failed,
 - it is the output of `run_script` itself.
 
-Both are [options](/docs/options/).
+The two are the `threshold` and `maxRatio` [options](/docs/configuration/).
 
 Files are always saved, whatever their size, unless they are images and you set `storeImages` to `false`.
 
