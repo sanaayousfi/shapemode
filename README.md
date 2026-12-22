@@ -340,6 +340,38 @@ A tool returns text, or a list of blocks: an `image` or a `document` that holds 
 
 If you build the `tool_result` blocks yourself, pass them through `handleToolResult`. One with `is_error` is left alone.
 
+## Usage with the Claude Agent SDK
+
+```bash
+pnpm add shapemode @anthropic-ai/claude-agent-sdk
+```
+
+```ts
+import { query } from "@anthropic-ai/claude-agent-sdk"
+import { ClaudeAgentShapeMode } from "shapemode/claude-agent-sdk"
+
+const shapeMode = new ClaudeAgentShapeMode()
+
+for await (const message of query({
+  prompt: "How many invoices are open?",
+  options: shapeMode.options({ mcpServers: { billing } }),
+})) {
+  if (message.type === "result") {
+    console.log(message.result)
+  }
+}
+```
+
+`shapeMode.options` gives back your options with three things added, which you can also pass yourself:
+
+- `shapeMode.mcpServer`, in `mcpServers` under the name `shapemode`: an MCP server that holds the script tool. The agent knows it as `mcp__shapemode__run_script`.
+- `shapeMode.hook`, in `hooks.PostToolUse`: it looks at what every MCP tool returns, and gives the model the schema of a large result, or the description of a file (an `image`, an `audio`, a `resource` that holds its content).
+- `shapeMode.toolName`, in `allowedTools`: the agent runs scripts without asking.
+
+The tools you define with `tool()` and `createSdkMcpServer()` are MCP tools, like the ones of any MCP server you connect: they are all covered. The built-in tools (Read, Bash, Grep...) are left alone.
+
+Use one instance per conversation, or `shapeMode.scope(conversationId)` to keep conversations apart in one store.
+
 ## Usage with AWS Bedrock
 
 ```bash
@@ -741,7 +773,7 @@ It also leaves your agent as it is: normal tool calling, plus one tool.
 - [x] Node-like `fs`: encodings, `Buffer`, `createReadStream` for files too large to load
 - [x] Export `InMemoryFileSystem` and `QuickJSSandbox`, so limits can be set without writing a sandbox
 - [x] Files in the formats of Anthropic and OpenAI, read by code shared between adapters
-- [x] Adapters for the Vercel AI SDK, the OpenAI SDK and Agents SDK, the Anthropic SDK, AWS Bedrock and Bedrock Agents
+- [x] Adapters for the Vercel AI SDK, the OpenAI SDK and Agents SDK, the Anthropic SDK and Claude Agent SDK, AWS Bedrock and Bedrock Agents
 - [ ] File lifetime: expiry, size bound, one scope per conversation. Later, the agent may decide what to keep
 - [ ] Options validation
 - [x] Script logs and error line returned to the model
