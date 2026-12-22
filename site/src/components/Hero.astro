@@ -2,47 +2,35 @@
 import { Code, LinkButton, TabItem, Tabs } from "@astrojs/starlight/components"
 
 /**
- * The hero of the landing page: what the page says on the left, and on the right the three things
- * shapemode is about, as tabs: what a tool returned, what the model receives, and the script it answers with.
- * The words come from the `hero` of the page, as with Starlight's own hero.
+ * The hero of the landing page: what the page says on the left, and on the right the code to get started,
+ * one tab per framework. The words come from the `hero` of the page, as with Starlight's own hero.
  */
 const { data } = Astro.locals.starlightRoute.entry
 const { title = data.title, tagline, actions = [] } = data.hero ?? {}
 
-const statuses = ["open", "paid", "paid", "open", "void", "paid"]
+const langchain = `import { createAgent } from "langchain"
+import { shapeModeMiddleware } from "shapemode/langchain"
 
-/** The first rows of what the tool returned. There are 500 of them. */
-const rows = Array.from({ length: 12 }, (_, index) => {
-  const id = `inv_${String(index + 1).padStart(3, "0")}`
-  const status = statuses[index % statuses.length]
-  const amount = 1240 + ((index * 733) % 9000)
-  return `  { "id": "${id}", "status": "${status}", "amount": ${amount} },`
-})
-const result = `[\n${rows.join("\n")}`
+const agent = createAgent({
+  model,
+  tools: [searchInvoices, listCustomers],
+  middleware: [shapeModeMiddleware()],
+})`
 
-const shape = `{
-  "schema": {
-    "type": "array",
-    "items": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "status": { "type": "string" },
-        "amount": { "type": "integer" }
-      }
-    }
-  },
-  "path": "tool-results/call_1",
-  "hint": "The response was large…"
-}`
+/**
+ * There is no adapter for these SDKs yet, so their tabs show what works today: the core, called from a tool loop.
+ */
+const core = (sdk: string): string => `// An adapter for the ${sdk} SDK is coming soon.
+// Until then, call the core from your tool loop.
+import { ShapeMode } from "shapemode"
 
-const script = `const invoices = JSON.parse(
-  await fs.readFile("tool-results/call_1", "utf8"),
-)
+const shapeMode = new ShapeMode()
 
-return invoices.filter(
-  (invoice) => invoice.status === "open",
-).length`
+// content is what the model should receive.
+const { content } = await shapeMode.handleToolResult(
+  toolCall.id,
+  toolResultText,
+)`
 ---
 
 <div class="sm-hero-frame not-content">
@@ -64,18 +52,24 @@ return invoices.filter(
   </div>
 
   <div class="sample">
-    <Tabs>
-      <TabItem label="Tool returns">
-        <Code code={result} lang="json" frame="none" />
-        <p class="note">500 invoices, 23,000 characters. Saved as a file.</p>
+    <Tabs syncKey="framework">
+      <TabItem label="LangChain">
+        <Code code={langchain} lang="ts" frame="none" mark={7} />
+        <p class="note">
+          <code>pnpm add shapemode langchain @langchain/core</code>
+        </p>
       </TabItem>
-      <TabItem label="Model receives">
-        <Code code={shape} lang="json" frame="none" />
-        <p class="note">Their shape, in about 500 characters.</p>
+      <TabItem label="OpenAI">
+        <Code code={core("OpenAI")} lang="ts" frame="none" />
+        <p class="note">
+          <code>pnpm add shapemode</code>
+        </p>
       </TabItem>
-      <TabItem label="Model writes">
-        <Code code={script} lang="js" frame="none" />
-        <p class="note">It runs in a sandbox. Only the count goes back to the model.</p>
+      <TabItem label="Anthropic">
+        <Code code={core("Anthropic")} lang="ts" frame="none" />
+        <p class="note">
+          <code>pnpm add shapemode</code>
+        </p>
       </TabItem>
     </Tabs>
   </div>
@@ -90,40 +84,52 @@ return invoices.filter(
 
   .sm-hero {
     display: grid;
-    gap: 2rem;
-    padding: 1.75rem;
     border-radius: 1.5rem;
     background: var(--sm-surface);
   }
 
   .sm-hero :global(.expressive-code) {
-    --ec-codeFontSize: 0.72rem;
+    --ec-codeFontSize: 0.8125rem;
     --ec-codePaddingInline: 0.75rem;
   }
 
+  .copy {
+    padding: 1.75rem 1.75rem 0;
+  }
+
+  .sample {
+    padding: 1.75rem;
+  }
+
+  /* Side by side: the words take a fixed share on the left, the code takes what is left. */
   @container (min-width: 46rem) {
     .sm-hero {
-      grid-template-columns: minmax(0, 0.58fr) minmax(0, 1fr);
+      grid-template-columns: 20rem minmax(0, 1fr);
       align-items: center;
-      gap: 1.5rem;
-      padding: 2.25rem;
+    }
+
+    .copy {
+      padding: 3rem 0 3rem 3rem;
+    }
+
+    .sample {
+      padding: 1rem 1rem 1rem 0;
     }
   }
 
   h1 {
     color: var(--sl-color-white);
-    font-size: clamp(1.625rem, 1.2rem + 1.2vw, 2rem);
+    font-size: 1.5rem;
     font-weight: 600;
-    line-height: 1.15;
-    letter-spacing: -0.02em;
+    line-height: 1.2;
     text-wrap: balance;
   }
 
   .copy p {
-    margin-top: 1rem;
+    margin-top: 0.75rem;
     color: var(--sl-color-gray-2);
-    font-size: var(--sl-text-base);
-    line-height: 1.6;
+    font-size: 0.875rem;
+    line-height: 1.75;
   }
 
   .actions {
@@ -131,13 +137,24 @@ return invoices.filter(
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem 1rem;
-    margin-top: 1.75rem;
+    margin-top: 0.75rem;
+  }
+
+  .actions :global(.sl-link-button) {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.75;
+  }
+
+  .sample :global([role="tab"]) {
+    font-size: 0.8125rem;
   }
 
   /* The panels have the same height, so the card doesn't move when a tab is picked. */
   .sample {
     min-width: 0;
-    min-height: 24.5rem;
+    min-height: 19rem;
   }
 
   .note {
@@ -145,5 +162,10 @@ return invoices.filter(
     padding-inline: 0.25rem;
     color: var(--sl-color-gray-3);
     font-size: var(--sl-text-sm);
+  }
+
+  .note code {
+    font-family: var(--__sl-font-mono);
+    font-size: var(--sl-text-xs);
   }
 </style>

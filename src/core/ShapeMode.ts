@@ -4,7 +4,7 @@ import { AccessGate } from "./FileSystem/AccessGate.js"
 import { parsePath } from "./FileSystem/paths.js"
 import { ScopedFileSystem } from "./FileSystem/ScopedFileSystem.js"
 import type { FileSystem } from "./FileSystem/types.js"
-import { cutOutput, describeScriptResult, describeStoredFile, describeStoredResult } from "./replies.js"
+import { describeScriptResult, describeStoredFile, describeStoredResult } from "./replies.js"
 import { resolveOptions } from "./resolveOptions.js"
 import { getRunScriptToolDefinition, type RunScriptToolDefinition } from "./runScriptToolDefinition.js"
 import type { Sandbox } from "./Sandbox/Sandbox.js"
@@ -175,25 +175,12 @@ export class ShapeMode {
    * so a single script can combine several tool results.
    *
    * Resolves to the text to give to the model: the script's output, or what went wrong,
-   * followed by what the script printed. Above the threshold, only the start of it is given.
+   * followed by what the script printed. It is given whole, whatever its size.
    */
   public async runScript(input: SandboxInput): Promise<string> {
     // We're not loading any data up front: we can't know which results the script needs.
     // The features read them from the file system when the script asks.
     const result = await this.sandbox.run({ code: input.code }, this.features)
-    return this.capOutput(describeScriptResult(result))
-  }
-
-  /**
-   * What a script sends back is held to the same threshold as a tool result. Without it, a script that
-   * returns the whole result puts back in the context everything we kept out of it.
-   * The model gets the start of the output, and is told how to get less.
-   */
-  private capOutput(text: string): string {
-    const tokens = this.estimateTokens(text)
-    if (tokens <= this.threshold) {
-      return text
-    }
-    return cutOutput(text, { tokens, limit: this.threshold, writeDir: this.fileSystem.writeDir })
+    return describeScriptResult(result)
   }
 }

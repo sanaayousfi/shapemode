@@ -1,0 +1,113 @@
+---
+// How a tool response travels: the tool, shapemode, the model, and the four steps between them.
+---
+
+<figure class="sm-flow not-content">
+  <svg viewBox="0 0 832 236" role="img" aria-labelledby="sm-flow-title sm-flow-desc">
+    <title id="sm-flow-title">How shapemode works</title>
+    <desc id="sm-flow-desc">
+      1. The tool returns a result to shapemode. 2. The model gets its schema from shapemode. 3. The model writes a
+      script and sends it to shapemode. 4. The model gets the output of the script from shapemode.
+    </desc>
+    <defs>
+      <marker id="sm-flow-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M1 1.5 8.5 5 1 8.5" class="head"></path>
+      </marker>
+    </defs>
+
+    <rect class="box" x="1" y="57" width="140" height="68" rx="12"></rect>
+    <text class="name" x="71" y="87">Tool</text>
+    <text class="sub" x="71" y="107">API, MCP, …</text>
+
+    <rect class="box main" x="346" y="57" width="140" height="68" rx="12"></rect>
+    <svg class="logo" x="362" y="81" width="20" height="20" viewBox="0 -960 960 960" aria-hidden="true">
+      <path d="M600-360ZM320-242q10 1 19.5 1.5t20.5.5q11 0 20.5-.5T400-242v82h400v-400h-82q1-10 1.5-19.5t.5-20.5q0-11-.5-20.5T718-640h82q33 0 56.5 23.5T880-560v400q0 33-23.5 56.5T800-80H400q-33 0-56.5-23.5T320-160v-82ZM161.5-401.5Q80-483 80-600t81.5-198.5Q243-880 360-880t198.5 81.5Q640-717 640-600t-81.5 198.5Q477-320 360-320t-198.5-81.5Zm340-57Q560-517 560-600t-58.5-141.5Q443-800 360-800t-141.5 58.5Q160-683 160-600t58.5 141.5Q277-400 360-400t141.5-58.5ZM360-600Z"></path>
+    </svg>
+    <text class="name main" x="428" y="96">shapemode</text>
+
+    <rect class="box" x="691" y="57" width="140" height="68" rx="12"></rect>
+    <text class="name" x="761" y="87">Model</text>
+    <text class="sub" x="761" y="107">Claude, GPT, …</text>
+
+    <path class="line" d="M147 91H340" marker-end="url(#sm-flow-head)"></path>
+    <text class="step" x="243.5" y="79">1. The tool returns a result</text>
+
+    <path class="line" d="M492 91H685" marker-end="url(#sm-flow-head)"></path>
+    <text class="step" x="588.5" y="79">2. The model gets its schema</text>
+
+    <path class="line" d="M736 131V157a12 12 0 0 1-12 12H453a12 12 0 0 1-12-12V131" marker-end="url(#sm-flow-head)"></path>
+    <rect class="gap" x="492" y="158" width="192" height="22"></rect>
+    <text class="step" x="588" y="174">3. The model writes a script</text>
+
+    <path class="line" d="M391 131V199a12 12 0 0 0 12 12H774a12 12 0 0 0 12-12V131" marker-end="url(#sm-flow-head)"></path>
+    <rect class="gap" x="492" y="200" width="192" height="22"></rect>
+    <text class="step" x="588" y="216">4. The model gets the output</text>
+  </svg>
+</figure>
+
+<style>
+  .sm-flow {
+    margin: 1.5rem 0;
+    overflow-x: auto;
+  }
+
+  .sm-flow > svg {
+    display: block;
+    width: 100%;
+    min-width: 36rem;
+    height: auto;
+    font-family: var(--__sl-font);
+  }
+
+  .box {
+    fill: var(--sm-surface);
+    stroke: var(--sl-color-gray-5);
+    stroke-width: 1.5;
+  }
+
+  .box.main {
+    fill: color-mix(in srgb, var(--sm-with) 12%, transparent);
+    stroke: var(--sm-with);
+  }
+
+  text {
+    text-anchor: middle;
+  }
+
+  .name {
+    fill: var(--sl-color-white);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .name.main {
+    fill: var(--sl-color-text-accent);
+  }
+
+  .logo path {
+    fill: var(--sl-color-text-accent);
+  }
+
+  .sub {
+    fill: var(--sl-color-gray-3);
+    font-size: 12.5px;
+  }
+
+  .step {
+    fill: var(--sl-color-gray-2);
+    font-size: 13px;
+  }
+
+  .line,
+  .head {
+    fill: none;
+    stroke: var(--sl-color-gray-3);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .gap {
+    fill: var(--sl-color-bg);
+  }
+</style>

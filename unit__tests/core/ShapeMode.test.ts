@@ -590,40 +590,11 @@ describe("ShapeMode.runScript", () => {
     await expect(empty.runScript({ code: "" })).resolves.toContain("No such file: tool-results/call_1.")
   })
 
-  describe("an output above the threshold", () => {
-    it("is cut, and the model is told how large it was and how to get less", async () => {
-      const sandbox = new FixedSandbox({ ok: true, result: largeRows, logs: [] })
-      const output = await new ShapeMode({ sandbox, threshold: 100 }).runScript({ code: "" })
-
-      const [kept, note] = output.split("\n\n[")
-      expect(largeRows.startsWith(kept as string)).toBe(true)
-      expect(kept).toHaveLength(299)
-      expect(note).toBe(
-        `Output cut: it was about ${Math.ceil(largeRows.length / 3)} tokens, and a script can send back 100 at most. ` +
-          "Return less: filter, count or aggregate in the script, " +
-          "or save the whole value with fs.writeFile in scratch and return a summary.]",
-      )
-    })
-
-    it("counts the logs with the output", async () => {
-      const logs = [{ level: "log" as const, content: largeText }]
-      const sandbox = new FixedSandbox({ ok: true, result: "1", logs })
-      const output = await new ShapeMode({ sandbox, threshold: 100 }).runScript({ code: "" })
-      expect(output).toContain("[Output cut: ")
-      expect(output.length).toBeLessThan(600)
-    })
-
-    it("does not offer to save the value when scripts can't write", async () => {
-      const fileSystem: FileSystem = Object.assign(new RecordingFileSystem(), { writeDir: undefined })
-      const sandbox = new FakeSandbox(async () => largeText)
-      const output = await new ShapeMode({ fileSystem, sandbox, threshold: 100 }).runScript({ code: "" })
-      expect(output).toContain("Return less: filter, count or aggregate in the script.]")
-    })
-
-    it("leaves an output at the threshold as it is", async () => {
-      const sandbox = new FixedSandbox({ ok: true, result: "x".repeat(300), logs: [] })
-      await expect(new ShapeMode({ sandbox, threshold: 100 }).runScript({ code: "" })).resolves.toBe("x".repeat(300))
-    })
+  it("gives an output above the threshold whole, with its logs", async () => {
+    const logs = [{ level: "log" as const, content: largeText }]
+    const sandbox = new FixedSandbox({ ok: true, result: largeRows, logs })
+    const output = await new ShapeMode({ sandbox, threshold: 100 }).runScript({ code: "" })
+    expect(output).toBe(`${largeRows}\n\nLogs:\n[log] ${largeText}`)
   })
 
   it("returns the script output on success", async () => {

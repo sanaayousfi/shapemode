@@ -145,7 +145,7 @@ The model gets the original result, untouched, when:
 - it is text that is not a JSON object or array (plain text, a stack trace, a single number),
 - its schema would not be small enough compared to the data (more than half its size by default),
 - the tool failed,
-- it is the output of `run_script` itself. That output is held to the same threshold: above it, the model gets the start of it and a note saying how large it was and to return less.
+- it is the output of `run_script` itself. That output goes to the model whole, whatever its size.
 
 Files are always saved, whatever their size, unless they are images and you set `storeImages` to `false`.
 
@@ -493,16 +493,16 @@ This is for the OpenAI SDK, the Anthropic SDK, Bedrock and Bedrock Agents, where
 
 Every option is optional.
 
-| Option           | Default               | What it does                                                                                                        |
-| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `threshold`      | `5000`                | Text results at or below this many tokens are returned as they are. The output of a script is cut at the same size. |
-| `maxRatio`       | `0.5`                 | The schema is used only if its size is at most this share of the data.                                              |
-| `estimateTokens` | text length / 3       | Token counter. Pass your own for accurate counts.                                                                   |
-| `toolName`       | `"run_script"`        | Name of the script tool, in case it clashes with one of yours.                                                      |
-| `storeImages`    | `true`                | Set it to `false` to leave images in the result, for a model that looks at them.                                    |
-| `fileSystem`     | in memory             | Where files are kept: tool results and what scripts write.                                                          |
-| `sandbox`        | QuickJS (WebAssembly) | Runs the scripts, isolated from your process.                                                                       |
-| `features`       | none                  | Your own functions for scripts to call, on top of `fs` and `jq`. See [Adding a feature](#adding-a-feature).         |
+| Option           | Default               | What it does                                                                                                |
+| ---------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `threshold`      | `5000`                | Text results at or below this many tokens are returned as they are.                                         |
+| `maxRatio`       | `0.5`                 | The schema is used only if its size is at most this share of the data.                                      |
+| `estimateTokens` | text length / 3       | Token counter. Pass your own for accurate counts.                                                           |
+| `toolName`       | `"run_script"`        | Name of the script tool, in case it clashes with one of yours.                                              |
+| `storeImages`    | `true`                | Set it to `false` to leave images in the result, for a model that looks at them.                            |
+| `fileSystem`     | in memory             | Where files are kept: tool results and what scripts write.                                                  |
+| `sandbox`        | QuickJS (WebAssembly) | Runs the scripts, isolated from your process.                                                               |
+| `features`       | none                  | Your own functions for scripts to call, on top of `fs` and `jq`. See [Adding a feature](#adding-a-feature). |
 
 The limits of a script (`timeoutMs`, `memoryBytes`) are given to the sandbox when it is built: `new ShapeMode({ sandbox: new QuickJSSandbox({ timeoutMs: 5000, memoryBytes: 64 * 1024 * 1024 }) })`. A sandbox holds no files: `ShapeMode` hands it its file system with every script, so there is nothing to keep in step, and one sandbox can serve several instances.
 
@@ -643,7 +643,7 @@ Logs:
 [log] rows [1,2]
 ```
 
-A syntax error and an error thrown while the script runs have a line. A timeout, a memory failure and a thrown value that is not an error don't. A script can print 100,000 characters at most: what comes after is dropped, and the last log says so. The output and the logs together are then cut at `threshold`.
+A syntax error and an error thrown while the script runs have a line. A timeout, a memory failure and a thrown value that is not an error don't. A script can print 100,000 characters at most: what comes after is dropped, and the last log says so.
 
 The script runs on the same thread as your agent: a script that computes for 10 seconds keeps the event loop busy for 10 seconds. Lower `timeoutMs` if that matters to you.
 

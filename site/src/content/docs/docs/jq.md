@@ -22,4 +22,4 @@ A filter is contained like a script is:
 
 ## File size
 
-jq needs about ten times the size of a file, so a file above roughly 25 MB can't be filtered. Use [`fs.createReadStream`](/docs/files/#large-files) for those.
+jq needs about ten times the size of a file, so a file above roughly 25 MB can't be filtered. Use [`fs.createReadStream`](/docs/file-system/#large-files) for those.

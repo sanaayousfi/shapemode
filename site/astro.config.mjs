@@ -5,6 +5,22 @@ import starlightLlmsTxt from "starlight-llms-txt"
 
 const repository = "https://github.com/sanaayousfi/shapemode"
 
+/**
+ * A framework or a recipe with no page yet, for the sidebar: it is shown grayed out and can't be clicked.
+ * A recipe says what it is (a file system, a sandbox, a feature) in a pill.
+ *
+ * @param {string} label
+ * @param {string} [type]
+ */
+function soon(label, type) {
+  return {
+    label,
+    link: `/docs/${label.toLowerCase().replaceAll(" ", "-")}/`,
+    ...(type ? { badge: { text: type, variant: /** @type {const} */ ("default") } } : {}),
+    attrs: { class: "sm-soon", "aria-disabled": "true", tabindex: "-1" },
+  }
+}
+
 // https://astro.build/config
 export default defineConfig({
   site: "https://shapemode.dev",
@@ -15,10 +31,13 @@ export default defineConfig({
       // The "shapes" icon of Material Symbols (Apache 2.0), in ink for the light theme and in white for the dark one.
       logo: { light: "./src/assets/logo-light.svg", dark: "./src/assets/logo-dark.svg" },
       favicon: "/favicon.svg",
-      social: [{ icon: "github", label: "GitHub", href: repository }],
+      social: [
+        { icon: "npm", label: "npm", href: "https://www.npmjs.com/package/shapemode" },
+        { icon: "github", label: "GitHub", href: repository },
+      ],
       editLink: { baseUrl: `${repository}/edit/main/site/` },
       customCss: ["@fontsource-variable/geist", "@fontsource-variable/geist-mono", "./src/styles/custom.css"],
-      components: { Hero: "./src/components/Hero.astro" },
+      components: { Hero: "./src/components/Hero.astro", PageTitle: "./src/components/PageTitle.astro" },
       // Flat code blocks, on the same surface as the cards of the site.
       expressiveCode: {
         themes: ["github-dark", "github-light"],
@@ -45,39 +64,52 @@ export default defineConfig({
         {
           label: "Start here",
           items: [
-            { label: "Introduction", slug: "docs/introduction" },
             { label: "Quick start", slug: "docs/quick-start" },
-            { label: "Core API", slug: "docs/core" },
+            { label: "Custom", slug: "docs/custom" },
+            { label: "LangChain", slug: "docs/langchain" },
+            soon("Vercel AI SDK"),
+            soon("OpenAI"),
+            soon("Anthropic"),
+            soon("AWS Bedrock"),
           ],
         },
+        { label: "Options", slug: "docs/options" },
+        { label: "Core API", slug: "docs/core" },
         {
-          label: "How it behaves",
+          label: "Concepts",
           items: [
-            { label: "Tool results and files", slug: "docs/tool-results" },
-            { label: "When a result is left alone", slug: "docs/left-alone" },
-          ],
-        },
-        {
-          label: "Scripts",
-          items: [
+            { label: "JSON Schema", slug: "docs/json-schema" },
+            { label: "Tool results", slug: "docs/tool-results" },
             { label: "Files", slug: "docs/files" },
-            { label: "Filtering with jq", slug: "docs/jq" },
-            { label: "Output and errors", slug: "docs/script-output" },
+            { label: "Threshold and ratio", slug: "docs/threshold-and-ratio" },
+            { label: "File system", slug: "docs/file-system" },
+            { label: "Code sandbox", slug: "docs/sandbox" },
+            { label: "Features", slug: "docs/features" },
+            { label: "jq", slug: "docs/jq" },
+            { label: "Scopes", slug: "docs/scopes" },
+            { label: "Security", slug: "docs/security" },
           ],
         },
         {
-          label: "Configuration",
+          label: "Recipes",
           items: [
-            { label: "Options", slug: "docs/options" },
-            { label: "File system", slug: "docs/file-system" },
-            { label: "Sandbox", slug: "docs/sandbox" },
+            soon("S3", "File system"),
+            soon("Redis", "File system"),
+            soon("Postgres", "File system"),
+            soon("DynamoDB", "File system"),
+            soon("AWS Lambda", "Sandbox"),
+            soon("Google Cloud Functions", "Sandbox"),
+            soon("Cloudflare Workers", "Sandbox"),
+            soon("DuckDB", "Feature"),
+            soon("HTTP requests", "Feature"),
+            soon("PDF text", "Feature"),
           ],
         },
+        { label: "Other libraries", slug: "docs/other-libraries" },
         {
           label: "Project",
           items: [
             { label: "Benchmarks", slug: "docs/benchmarks" },
-            { label: "Why not code mode?", slug: "docs/code-mode" },
             { label: "Limitations and roadmap", slug: "docs/limitations" },
             { label: "Development", slug: "docs/development" },
           ],

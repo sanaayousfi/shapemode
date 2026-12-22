@@ -21,7 +21,6 @@ export type ShapeModeOptions = {
 
   /**
    * Results at or below this many tokens are returned by value. Default 5000.
-   * The output of a script is cut at the same size.
    * */
   threshold?: number
 

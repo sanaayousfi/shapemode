@@ -1,0 +1,72 @@
+---
+title: Custom
+description: Add shapemode to an agent with the core API, from your own tool loop.
+---
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+```bash
+pnpm add shapemode
+```
+
+## Create a shape mode
+
+Create one `ShapeMode` for your agent. It keeps the files and runs the scripts.
+
+```ts
+import { ShapeMode } from "shapemode"
+
+const shapeMode = new ShapeMode()
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/options/).
+
+## Handle tool results
+
+After each tool call that returns text, pass the text to `handleToolResult`. The id names the file the result is saved in: a tool call id does well.
+
+```ts
+const outcome = await shapeMode.handleToolResult(id, toolResultText)
+```
+
+Give `outcome.content` to the model in place of the result. It is the schema when the result is large JSON, and the original result otherwise.
+
+## Handle files
+
+After each tool call that returns a file (an image, a PDF, a CSV), pass its bytes to `handleToolFile`.
+
+```ts
+const stored = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "application/pdf" })
+```
+
+When `stored.stored` is true, give `stored.content` to the model in place of the file. Otherwise, give it the file as the tool returned it.
+
+## Add the script tool
+
+The model needs one more tool, to run its scripts. `runScriptToolDefinition` holds its name, its description and the zod schema of its input. Create a tool in your framework from it, with `runScript` as the handler.
+
+```ts
+const { name, description, schema } = shapeMode.runScriptToolDefinition
+
+// In the handler of that tool:
+const output = await shapeMode.runScript({ code })
+```
+
+Give `output` to the model as the result of the tool. It is what the script returned, or why it failed.
+
+## One instance
+
+Use one `ShapeMode` instance per agent: the three methods must be called on the same instance.
+
+Every outcome is described in [Core API](/docs/core/).
+
+## Next
+
+- [Options](/docs/options/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

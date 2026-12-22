@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "shapemode-site",
+      "runtimeExecutable": "fnm",
+      "runtimeArgs": ["exec", "--using=22.24.0", "pnpm", "--dir", "site", "dev", "--port", "4321"],
+      "port": 4321
+    }
+  ]
+}

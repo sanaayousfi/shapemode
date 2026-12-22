@@ -76,18 +76,3 @@ export function describeScriptResult(result: SandboxResult): string {
   }
   return logs === undefined ? output : `${output}\n\n${logs}`
 }
-
-/**
- * The start of an output that is too large, and how to get less. The cut is made where the limit
- * falls in the text, going by its share of the tokens.
- */
-export function cutOutput(text: string, size: { tokens: number; limit: number; writeDir: string | undefined }): string {
-  const { tokens, limit, writeDir } = size
-  const save =
-    writeDir === undefined ? "" : `, or save the whole value with fs.writeFile in ${writeDir} and return a summary`
-  return (
-    `${text.slice(0, Math.floor((text.length * limit) / tokens))}\n\n` +
-    `[Output cut: it was about ${tokens} tokens, and a script can send back ${limit} at most. ` +
-    `Return less: filter, count or aggregate in the script${save}.]`
-  )
-}

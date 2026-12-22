@@ -5,7 +5,7 @@ description: What shapemode does not do today, and what is planned.
 
 ## Limitations
 
-- A running script blocks the event loop until it finishes or hits its timeout. See [Sandbox](/docs/sandbox/).
+- A running script blocks the event loop until it finishes or hits its timeout. See [Code sandbox](/docs/sandbox/).
 - A large result costs one more model call, since the model has to write a script before it can answer.
 - A long string inside JSON (`{ "biography": "…" }`) is described as `"type": "string"`. The model has to fetch it with a script to read it.
 - The schema says nothing about values: no counts, no enums, no samples.
@@ -29,7 +29,6 @@ description: What shapemode does not do today, and what is planned.
 
 - Preview of long strings next to the schema
 - Counts, enums and samples in the schema
-- Export `InMemoryFileSystem` and `QuickJSSandbox`, so limits can be set without writing a sandbox
 - Adapters for the Anthropic and OpenAI SDKs
 - File lifetime: expiry, size bound, one scope per conversation. Later, the agent may decide what to keep
 - Options validation

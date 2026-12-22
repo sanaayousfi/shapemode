@@ -1,0 +1,79 @@
+---
+// The title of a page, under its breadcrumb: the site, the group of the sidebar the page is in, and the page.
+// Under the title comes the subtitle of the page, or its description when it has no subtitle.
+import Default from "@astrojs/starlight/components/PageTitle.astro"
+
+type Entry = { type: string; label: string; isCurrent?: boolean; entries?: Entry[] }
+
+/** The labels that lead to the current page in the sidebar, the page included. */
+function trail(entries: Entry[], parents: string[] = []): string[] | undefined {
+  for (const entry of entries) {
+    if (entry.type === "link" && entry.isCurrent) {
+      return [...parents, entry.label]
+    }
+    const found = entry.entries && trail(entry.entries, [...parents, entry.label])
+    if (found) {
+      return found
+    }
+  }
+  return undefined
+}
+
+const { subtitle, description } = Astro.locals.starlightRoute.entry.data as { subtitle?: string; description?: string }
+const under = subtitle ?? description
+const crumbs = trail(Astro.locals.starlightRoute.sidebar as Entry[]) ?? []
+---
+
+{
+  crumbs.length > 0 && (
+    <nav class="sm-crumbs" aria-label="Breadcrumb">
+      <ol>
+        <li>
+          <a href="/">shapemode</a>
+        </li>
+        {crumbs.map((label, index) => (
+          <li aria-current={index === crumbs.length - 1 ? "page" : undefined}>{label}</li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+<Default><slot /></Default>
+{under && <p class="sm-subtitle">{under}</p>}
+
+<style>
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    list-style: none;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+
+  li + li::before {
+    content: "/";
+    margin-inline-end: 0.5rem;
+    color: var(--sl-color-gray-4);
+  }
+
+  .sm-subtitle {
+    margin-top: 0.5rem;
+    color: var(--sl-color-gray-3);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--sl-color-white);
+  }
+
+  [aria-current="page"] {
+    color: var(--sl-color-white);
+  }
+</style>

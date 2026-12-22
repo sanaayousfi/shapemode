@@ -3,7 +3,7 @@ title: Core API
 description: The ShapeMode class, to plug shapemode into any agent framework.
 ---
 
-The core has no framework dependency. The [LangChain middleware](/docs/quick-start/) is built on it, and so is anything you write for another framework.
+The core has no framework dependency. The [LangChain middleware](/docs/langchain/) is built on it, and so is anything you write for another framework.
 
 ```bash
 pnpm add shapemode
@@ -30,7 +30,7 @@ const stored = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "appl
 const output = await shapeMode.runScript({ code })
 ```
 
-Use one `ShapeMode` instance per agent: the three methods must share the same file system.
+Use one `ShapeMode` instance per agent: the three methods must be called on the same instance.
 
 `new ShapeMode(options)` takes the [options](/docs/options/), all optional.
 
@@ -60,4 +60,4 @@ A file is `{ data, mimeType }`: `data` is a `Uint8Array`, and `mimeType` says wh
 
 It holds how the script tool is presented to the model: its `name`, the `description` the model reads, and the zod `schema` of its input, `{ code: string }`. There is no handler in it. Build a tool in your framework from it, with `shapeMode.runScript` as the handler.
 
-`runScript({ code })` resolves to the text to give to the model: the output of the script, or its failure. See [Output and errors](/docs/script-output/).
+`runScript({ code })` resolves to the text to give to the model: the output of the script, or its failure. See [Code sandbox](/docs/sandbox/#what-the-model-gets-back).

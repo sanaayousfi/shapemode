@@ -2,43 +2,56 @@
 title: shapemode
 description: Cut agent token costs by giving the model a schema of large tool results instead of the data.
 hero:
-  title: Give the model the shape of a large tool result, not the data.
-  tagline: shapemode sits between your tools and the model. A large JSON result is saved as a file and the model gets its schema. It writes a short script to get what it needs.
+  title: Shape mode
+  tagline: Reduce token costs by processing tool results with code
   actions:
     - text: Get started
       link: /docs/quick-start/
       icon: right-arrow
-    - text: See the benchmarks
-      link: /docs/benchmarks/
-      variant: minimal
 ---
 
-import { Card, CardGrid, LinkButton, Steps } from "@astrojs/starlight/components"
+import { LinkButton, Steps } from "@astrojs/starlight/components"
+import Flow from "../../components/Flow.astro"
 import CostBySize from "../../components/CostBySize.astro"
 import CostChange from "../../components/CostChange.astro"
 
-## The problem
+## Overview
 
-<p class="sm-lede">
-  When an agent calls a tool, the whole result goes into the model's context. A search that returns 500 rows costs 500
-  rows of input tokens, even if the model only needed a count.
-</p>
+shapemode is a TypeScript library that sits between your agent's tools and the model.
 
-You pay for those rows again on every following turn.
+When a tool returns a large JSON result, the model doesn't get the data. shapemode saves it as a file and gives the model a JSON schema of it, with the file's path. The model then writes a short script to get what it needs, and only the output of that script goes into its context.
+
+shapemode is modular. It is made of a few bricks, and you can replace each of them with your own:
+
+- **The file system** keeps the tool results and what scripts write. The default keeps them in memory. [Provide your own](/docs/file-system/) to keep them in S3 or in a database.
+- **The sandbox** runs the scripts. The default is QuickJS compiled to WebAssembly, with a timeout and a memory cap. [Extend `Sandbox`](/docs/sandbox/#write-your-own) to run them in a separate process or in a remote service.
+- **Features** are the functions a script can call, answered outside the sandbox. The defaults are `fs` and `jq`. Add your own to let a script call one of your services.
+
+The defaults are enough to get started.
+
+## Why use shapemode
+
+Every time your agent handles a tool response, it puts it in the model's context window, for the model to infer its next move. That's fine when the response is small, but as payloads grow, costs grow with them, linearly.
+
+Shape mode unbinds token usage from payload size: above a threshold, the model gets the shape of the data in place of the data. It's particularly useful when you query large data sets, or lists of users, machines, etc.
+
+Asking a model to process data is also a source of mistakes, or hallucinations. It can miscount, skip a row or make up a value.
+
+With shape mode, code does the processing. Code is predictable and auditable: a script gives the same answer for the same data, and you can read it to see why it gave that answer.
 
 ## How it works
 
+<Flow />
+
 <Steps>
 
-1. **A tool returns.** If the result is small, the model gets it as usual.
+1. **The tool returns a result.** If it is small, the model gets it as usual.
 
-2. **A large JSON object or array is saved as a file.** The model gets a JSON schema of it, with the file's path.
+2. **The model gets its schema.** A large JSON object or array is saved as a file, and the model gets a JSON schema of it, with the file's path. A file is saved too: for an image, a PDF or a CSV, the model gets its path, type and size in place of the bytes.
 
-3. **A file is saved too.** For an image, a PDF or a CSV, the model gets its path, type and size in place of the bytes.
+3. **The model writes a script** and calls the `run_script` tool.
 
-4. **The model writes a short script** and calls the `run_script` tool.
-
-5. **The script runs in a sandbox.** It reads the file with `fs`, and only its output goes back to the model.
+4. **The model gets the output.** The script runs in a sandbox and reads the file with `fs`. Only its output goes back to the model.
 
 </Steps>
 
@@ -51,87 +64,21 @@ const french = new Set(customers.filter((c) => c.country === "FR").map((c) => c.
 return invoices.filter((invoice) => french.has(invoice.customerId)).length
 ```
 
-## One line in your agent
+## Benchmarks
 
-```bash
-pnpm add shapemode langchain @langchain/core
-```
-
-```ts {7}
-import { createAgent } from "langchain"
-import { shapeModeMiddleware } from "shapemode/langchain"
-
-const agent = createAgent({
-  model,
-  tools: [searchInvoices, listCustomers],
-  middleware: [shapeModeMiddleware()],
-})
-```
-
-Your tools stay as they are. The middleware looks at what they return and adds the `run_script` tool to the agent.
-
-This is the LangChain middleware. Adapters for the OpenAI and Anthropic SDKs are planned, and the core works with any framework today: [pick yours in the quick start](/docs/quick-start/).
-
-## Measured with a real agent
-
-The same LangChain agent answered the same questions twice, once as it is and once with the middleware, on two models. Every answer is checked against a value computed from the data.
+The same LangChain agent answered the same questions twice, once as it is and once with the middleware. Every answer is checked against a value computed from the data.
 
 Without shapemode the cost of a question grows with the data. With shapemode it stays about the same:
 
 <CostBySize />
 
-The cases were chosen to show where shapemode loses as well as where it wins:
+The cases were chosen to also show where shapemode is not a good fit:
 
 <CostChange />
-
-<CardGrid>
-  <Card title="Where it wins" icon="approve-check">
-    - **From a few hundred rows up.** With 300 orders the cost drops by 73% to 86%, with 1,000 orders by 92% to 93%.
-    - **Long conversations**, even with prompt caching on: three questions in a row cost 84% to 86% less.
-    - **Quality on large data.** Without shapemode, Sonnet added 1,000 orders up wrong. Every answer with shapemode was right.
-  </Card>
-  <Card title="Where it loses" icon="warning">
-    - **Tools with small results.** The `run_script` description adds about 700 input tokens to every model call.
-    - **Data that has to be read whole.** To judge 80 reviews, the model reads every one anyway and pays for the detour.
-    - **Time on small questions.** A lookup is slower at every size, because of the extra model call.
-  </Card>
-</CardGrid>
 
 <LinkButton href="/docs/benchmarks/" variant="secondary" icon="right-arrow">
   All the figures
 </LinkButton>
-
-## Scripts never run in your process
-
-Scripts are written by a model that has just read data you may not control, so a tool result can talk the model into writing a harmful one. Each script runs in QuickJS, a small JavaScript engine compiled to WebAssembly.
-
-<CardGrid>
-  <Card title="No process, no network" icon="padlock">
-    A script sees the JavaScript language, `console`, `fs`, `Buffer` and `jq`. Its `fs` only reaches two folders, kept
-    in memory by default: a script never touches your disk.
-  </Card>
-  <Card title="A new VM for every script" icon="random">
-    It is thrown away afterwards. Nothing is shared between two scripts, apart from the files.
-  </Card>
-  <Card title="A timeout that really stops" icon="clock">
-    After 30 seconds a script is stopped wherever it is, a `while (true) {}` included. A `try/catch` can't hold it back.
-  </Card>
-  <Card title="Tool results are read-only" icon="document">
-    A script can't change or delete what another script will read. What it wants to keep goes to `scratch`.
-  </Card>
-</CardGrid>
-
-If anything goes wrong inside shapemode, the model gets the original result. A tool call that succeeded never fails because of it.
-
-Read more in [Sandbox](/docs/sandbox/).
-
-## Tools you don't control
-
-Code mode and programmatic tool calling have the model write code against typed tool signatures. That works well when the API declares what it returns.
-
-Most tools don't. MCP servers and internal APIs often return undocumented JSON. shapemode reads the schema from the result that came back, so it works on tools you don't control.
-
-It also leaves your agent as it is: normal tool calling, plus one tool.
 
 ## Status
 

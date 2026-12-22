@@ -1,0 +1,73 @@
+---
+title: LangChain
+description: Add shapemode to a LangChain agent, as a middleware.
+# The pages that follow in the sidebar do not exist yet.
+next:
+  link: /docs/options/
+  label: Options
+---
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to LangChain:
+
+```bash
+pnpm add shapemode langchain @langchain/core
+```
+
+## Import the middleware
+
+The middleware is in `shapemode/langchain`.
+
+```ts
+import { shapeModeMiddleware } from "shapemode/langchain"
+```
+
+## Add it to your agent
+
+Pass it in the `middleware` of your agent, next to your tools.
+
+```ts {6}
+import { createAgent } from "langchain"
+
+const agent = createAgent({
+  model,
+  tools: [searchInvoices, listCustomers],
+  middleware: [shapeModeMiddleware()],
+})
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/options/).
+
+## Run your agent
+
+Call your agent as you did before.
+
+```ts
+const { messages } = await agent.invoke({
+  messages: [{ role: "user", content: "How many invoices are open?" }],
+})
+```
+
+When `searchInvoices` returns a large JSON result, the model gets its schema, writes a script to count the open invoices, and answers from the output of that script.
+
+## Threads
+
+Each thread gets its own files: a script only sees the results of its own conversation.
+
+```ts
+await agent.invoke({ messages }, { configurable: { thread_id: "conversation-1" } })
+```
+
+Calls made without a thread id share one set of files.
+
+## Next
+
+- [Options](/docs/options/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

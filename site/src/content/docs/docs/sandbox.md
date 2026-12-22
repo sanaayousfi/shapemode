@@ -1,49 +1,134 @@
 ---
-title: Sandbox
-description: How model-written scripts are isolated from your process, and how to run them somewhere else.
+title: Code sandbox
+description: What the sandbox does, the scripts it runs, and how to write your own.
 ---
+
+## What it does
+
+The sandbox runs the scripts the model writes, and returns their output or their failure.
 
 Scripts are written by a model that has just read data you may not control, so a tool result can talk the model into writing a harmful one. That is why they never run in your process.
 
-## The default sandbox
+## Scripts
 
-The default sandbox runs each script in [QuickJS](https://bellard.org/quickjs/), a small JavaScript engine compiled to WebAssembly:
+A script is JavaScript the model writes to get what it needs from a result. The model passes it to the `run_script` tool, and it runs in the sandbox.
 
-- A script sees the JavaScript language, `console`, `fs`, `Buffer` and `jq`. There is no `process`, no network, no module other than `fs` and no timers: a script that calls `setTimeout` or `setInterval` fails with a `runtime` error, `'setTimeout' is not defined`, which the model sees and can correct.
+It is the body of an async function, so it can `await` and it ends with a `return`:
+
+```js
+const invoices = JSON.parse(await fs.readFile("tool-results/call_1", "utf8"))
+return invoices.filter((invoice) => invoice.status === "open").length
+```
+
+A script can read several results, so the model can join two of them in one call:
+
+```js
+const invoices = JSON.parse(await fs.readFile("tool-results/call_1", "utf8"))
+const customers = JSON.parse(await fs.readFile("tool-results/call_2", "utf8"))
+const french = new Set(customers.filter((c) => c.country === "FR").map((c) => c.id))
+return invoices.filter((invoice) => french.has(invoice.customerId)).length
+```
+
+### What a script can call
+
+A script has the JavaScript language, `console`, and the [features](/docs/features/):
+
+- [`fs`](/docs/file-system/#what-a-script-can-do) reads the results and keeps files for later scripts.
+- [`jq`](/docs/jq/) filters a large JSON file.
+- The features you added.
+
+It has no libraries, no network and no timers.
+
+### What the model gets back
+
+What a script returns decides what the model gets:
+
+| The script returns                   | The model gets                                                      |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| Text                                 | The text as it is, with no quotes added.                            |
+| A number, a list, an object          | The value as JSON.                                                  |
+| Nothing                              | What the script printed, or a sentence saying nothing was returned. |
+| Bytes, a function, a circular object | A `not_serializable` error.                                         |
+
+Whatever the script printed with `console` follows the output. Neither is truncated: a script that returns or prints a whole result sends it all back to the model.
+
+When a script fails, the model gets the kind of failure, the line of the script and the message, so it can fix its code:
+
+```txt
+Script failed (runtime, line 3): cannot read property 'length' of null
+
+Logs:
+[log] rows [1,2]
+```
+
+| Kind               | What happened                                   | Has a line              |
+| ------------------ | ----------------------------------------------- | ----------------------- |
+| `syntax`           | The script could not be parsed.                 | yes                     |
+| `runtime`          | Something was thrown while the script ran.      | yes, for a thrown error |
+| `timeout`          | The script ran longer than `timeoutMs`.         | no                      |
+| `memory`           | The script ran out of memory.                   | no                      |
+| `not_serializable` | The script returned a value that can't be sent. | no                      |
+
+A thrown value that is not an error has no line either.
+
+## The default
+
+The default is `QuickJSSandbox`. It runs each script in [QuickJS](https://bellard.org/quickjs/), a small JavaScript engine compiled to WebAssembly:
+
+- A script sees the JavaScript language, `console`, `fs`, `Buffer` and `jq`. There is no `process`, no network, no module other than `fs` and no timers.
 - Every script gets a new VM, thrown away afterwards. Nothing is shared between two scripts, apart from the files.
-- `timeoutMs` (30 seconds by default) stops a script wherever it is, a `while (true) {}` included. A `try/catch` in the script can't hold it back.
-- `memoryBytes` caps the memory of the whole VM. Running out ends the script. The cap is rounded up to 16 MiB, the size of an empty VM, and it never exceeds 512 MiB, which is also what applies when you set no cap. Memory grows in steps, so a script can be stopped a little before the cap.
+- `timeoutMs` (30 seconds by default) stops a script wherever it is, a `while (true) {}` included.
+- `memoryBytes` caps the memory of the whole VM. Running out ends the script. The cap is rounded up to 16 MiB, the size of an empty VM, and it never exceeds 512 MiB, which is also what applies when you set no cap.
 - A script that awaits something that can never happen is reported right away instead of waiting for the timeout.
 
-What the model gets back from a script is described in [Output and errors](/docs/script-output/).
+To change the limits, build the sandbox yourself:
 
-:::caution[Same thread as your agent]
+```ts
+import { QuickJSSandbox, ShapeMode } from "shapemode"
+
+const shapeMode = new ShapeMode({
+  sandbox: new QuickJSSandbox({ timeoutMs: 5000, memoryBytes: 64 * 1024 * 1024 }),
+})
+```
+
 The script runs on the same thread as your agent: a script that computes for 10 seconds keeps the event loop busy for 10 seconds. Lower `timeoutMs` if that matters to you.
-:::
 
 ## Write your own
 
-To run scripts somewhere else (`isolated-vm`, a separate process, a remote service), extend `Sandbox`:
+To run scripts somewhere else (`isolated-vm`, a separate process, a remote service), implement `Sandbox`. It has one method:
 
 ```ts
-import { Sandbox, type SandboxInput, type SandboxResult } from "shapemode"
+import {
+  resolveSandboxLimits,
+  sandboxFailures,
+  type Sandbox,
+  type SandboxInput,
+  type SandboxLimits,
+  type SandboxResult,
+  type FeatureSet,
+} from "shapemode"
 
-class MySandbox extends Sandbox {
-  async run({ code }: SandboxInput): Promise<SandboxResult> {
+class MySandbox implements Sandbox {
+  private readonly limits: Required<SandboxLimits>
+
+  constructor(limits?: SandboxLimits) {
+    // 30 seconds and no memory cap, unless you say otherwise.
+    this.limits = resolveSandboxLimits(limits)
+  }
+
+  async run({ code }: SandboxInput, features: FeatureSet): Promise<SandboxResult> {
     // `code` is the body of an async function.
-    // Give it `fs` and `jq`, and answer every call it makes with:
-    //   await this.callFeature("readFile", [path, encoding])
-    // Respect this.timeoutMs and this.memoryBytes.
+    // Give it one function per entry of `features.list`, and answer every call with:
+    //   await features.call(feature.name, args)
+    // Respect this.limits.timeoutMs and this.limits.memoryBytes.
     return { ok: true, result: "42", logs: [] }
   }
 }
 
-const sandbox = new MySandbox(fileSystem, { timeoutMs: 5000 })
+const shapeMode = new ShapeMode({ sandbox: new MySandbox({ timeoutMs: 5000 }) })
 ```
 
-Then pass it as the [`sandbox` option](/docs/options/), with the same `fileSystem`: a sandbox built on another file system won't find the results.
-
-- **`callFeature` is where the rules are**: it checks the arguments, keeps paths inside the two folders, keeps `tool-results` read-only and handles encodings. Never give a script the file system itself.
-- **Its calls** are `readFile`, `writeFile`, `read` (a range of bytes, behind `createReadStream`), `readdir`, `stat`, `unlink` and `jq`. It answers with text, with bytes for a file read without an encoding, or with nothing. `readdir`, `stat` and `jq` answer with JSON text to parse for the script.
-- **A failing script is reported, not thrown**: return `{ ok: false, error: { kind, message, line }, logs }`. The message goes to the model so it can fix its code, with the line when you know it (the first line of the script is 1). `this.failures` holds the errors every sandbox words the same way: timeout, out of memory, a value that can't be returned.
+- **`features.call` is where the rules are.** It checks the arguments, keeps paths inside the two folders, keeps `tool-results` read-only and handles encodings. Never give a script the file system itself.
+- **Its calls are listed in `features.list`**: `readFile`, `writeFile`, `read` (a range of bytes, behind `createReadStream`), `readdir`, `stat`, `unlink`, `jq`, and the ones you added. A feature marked `global` is a function the script calls by its name; `fs` is yours to build from the others.
+- **A failing script is reported, not thrown**: return `{ ok: false, error: { kind, message, line }, logs }`. `sandboxFailures(timeoutMs)` gives the errors every sandbox words the same way: timeout, out of memory, a value that can't be returned.
 - **`result`** is what the script returned: a string as it is, anything else as JSON text, `undefined` for nothing.

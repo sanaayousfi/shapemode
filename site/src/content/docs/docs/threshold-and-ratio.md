@@ -1,7 +1,11 @@
 ---
-title: When a result is left alone
-description: The cases where the model gets the original tool result, untouched.
+title: Threshold and ratio
+description: The two settings that decide whether the model gets a result or its schema.
 ---
+
+A schema only pays off on a large result, and only when it is much smaller than the data. Two settings decide: `threshold` and `maxRatio`.
+
+## When a result is left alone
 
 The model gets the original result, untouched, when:
 
@@ -11,7 +15,7 @@ The model gets the original result, untouched, when:
 - the tool failed,
 - it is the output of `run_script` itself.
 
-The threshold and the share are the [`threshold` and `maxRatio` options](/docs/options/).
+Both are [options](/docs/options/).
 
 Files are always saved, whatever their size, unless they are images and you set `storeImages` to `false`.
 
@@ -23,10 +27,16 @@ If anything goes wrong inside shapemode, the model also gets the original result
 Today the LangChain middleware falls back without telling anyone, even when the file system is down. An `onError` hook is on the [roadmap](/docs/limitations/#roadmap).
 :::
 
-## About the threshold
+## The threshold
 
 The threshold counts estimated tokens: characters divided by 3. For JSON that is about half the real count, so the default of 5,000 is close to 7,500 real tokens.
 
 Pass your own `estimateTokens` for accurate counts.
 
 The default is 5,000 because of what the [benchmarks](/docs/benchmarks/) showed: just above a lower threshold, the extra model calls cost more than the data they avoid.
+
+## The ratio
+
+`maxRatio` is the largest size a schema can have, as a share of the data it describes. Both are counted in characters. The default is 0.5.
+
+A list of 500 objects with the same keys has a schema far below that. Data where every item has different keys can have a schema as large as itself, and the model gets the data.

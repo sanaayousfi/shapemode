@@ -1,0 +1,101 @@
+---
+// The frameworks of the quick start, as cards. One with no page yet can't be clicked.
+// The logos are from Simple Icons (CC0).
+import anthropic from "../assets/frameworks/anthropic.svg?raw"
+import aws from "../assets/frameworks/aws.svg?raw"
+import none from "../assets/frameworks/none.svg?raw"
+import langchain from "../assets/frameworks/langchain.svg?raw"
+import openai from "../assets/frameworks/openai.svg?raw"
+import vercel from "../assets/frameworks/vercel.svg?raw"
+
+const frameworks = [
+  { name: "Custom", logo: none, href: "/docs/custom/" },
+  { name: "LangChain", logo: langchain, href: "/docs/langchain/" },
+  { name: "Vercel AI SDK", logo: vercel },
+  { name: "OpenAI", logo: openai },
+  { name: "Anthropic", logo: anthropic },
+  { name: "AWS Bedrock", logo: aws },
+]
+---
+
+<ul class="sm-frameworks not-content">
+  {
+    frameworks.map(({ name, logo, href }) => (
+      <li>
+        {href ? (
+          <a class="card" href={href}>
+            <span class="logo" aria-hidden="true" set:html={logo} />
+            <span class="name">{name}</span>
+          </a>
+        ) : (
+          <div class="card soon" aria-disabled="true">
+            <span class="logo" aria-hidden="true" set:html={logo} />
+            <span class="name">{name}</span>
+            <span class="badge">Soon</span>
+          </div>
+        )}
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  .sm-frameworks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 1rem;
+    margin: 1.5rem 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    position: relative;
+    height: 100%;
+    padding: 1.25rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.75rem;
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+
+  a.card:hover,
+  a.card:focus-visible {
+    border-color: var(--sl-color-white);
+    background: var(--sm-surface);
+  }
+
+  .card.soon {
+    color: var(--sl-color-gray-3);
+    cursor: not-allowed;
+  }
+
+  .logo :global(svg) {
+    display: block;
+    width: 1.75rem;
+    height: 1.75rem;
+    fill: currentColor;
+  }
+
+  .logo :global(title) {
+    display: none;
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .badge {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background: var(--sm-surface);
+    font-size: var(--sl-text-xs);
+  }
+</style>
