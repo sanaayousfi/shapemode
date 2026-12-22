@@ -1,0 +1,72 @@
+---
+title: Claude Agent SDK
+description: Add shapemode to an agent of the Claude Agent SDK, through its options.
+---
+
+:::caution[Alpha]
+This adapter is tested with fakes only, not yet against the real API.
+:::
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to the Claude Agent SDK:
+
+```bash
+pnpm add shapemode @anthropic-ai/claude-agent-sdk
+```
+
+## Create the adapter
+
+```ts
+import { ClaudeAgentShapeMode } from "shapemode/claude-agent-sdk"
+
+const shapeMode = new ClaudeAgentShapeMode()
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/configuration/).
+
+## Pass your options through it
+
+Wrap the options of `query` with `shapeMode.options`.
+
+```ts {5}
+import { query } from "@anthropic-ai/claude-agent-sdk"
+
+for await (const message of query({
+  prompt: "How many invoices are open?",
+  options: shapeMode.options({ mcpServers: { billing } }),
+})) {
+  if (message.type === "result") {
+    console.log(message.result)
+  }
+}
+```
+
+## What it adds
+
+`shapeMode.options` gives back your options with three things added, which you can also pass yourself:
+
+- **`shapeMode.mcpServer`**, in `mcpServers` under the name `shapemode`: an MCP server that holds the script tool. The agent knows it as `mcp__shapemode__run_script`.
+- **`shapeMode.hook`**, in `hooks.PostToolUse`: it looks at what every MCP tool returns, and gives the model the schema of a large result, or the description of a file (an `image`, an `audio`, a `resource` that holds its content).
+- **`shapeMode.toolName`**, in `allowedTools`: the agent runs scripts without asking.
+
+## Which tools are covered
+
+The tools you define with `tool()` and `createSdkMcpServer()` are MCP tools, like the ones of any MCP server you connect: they are all covered.
+
+The built-in tools (Read, Bash, Grep) are left alone.
+
+## Conversations
+
+Use one instance per conversation, or `shapeMode.scope(conversationId)` to keep conversations apart in one store. See [Scopes](/docs/scopes/).
+
+## Next
+
+- [Configuration](/docs/configuration/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

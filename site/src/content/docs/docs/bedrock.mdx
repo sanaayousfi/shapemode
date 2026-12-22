@@ -1,0 +1,78 @@
+---
+title: AWS Bedrock
+description: Add shapemode to a tool loop written with the Converse API of AWS Bedrock.
+---
+
+:::caution[Alpha]
+This adapter is tested with fakes only, not yet against the real API.
+:::
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to the Bedrock runtime client:
+
+```bash
+pnpm add shapemode @aws-sdk/client-bedrock-runtime
+```
+
+## Create the adapter
+
+This is for the Converse API, where you write the loop that calls the model and runs the tools. For an agent that runs at AWS, see [Bedrock Agents](/docs/bedrock-agents/).
+
+```ts
+import { BedrockShapeMode } from "shapemode/bedrock"
+
+const shapeMode = new BedrockShapeMode()
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/configuration/).
+
+## Add the script tool
+
+Add `shapeMode.tool` to the tools of your `toolConfig`.
+
+```ts
+import { ConverseCommand } from "@aws-sdk/client-bedrock-runtime"
+
+const response = await client.send(
+  new ConverseCommand({ modelId, messages, toolConfig: { tools: [...tools, shapeMode.tool] } }),
+)
+```
+
+## Answer the tool calls
+
+Answer each `toolUse` block with `handleToolUse`. `runMyTool` is your code: it runs one of your tools and returns its result.
+
+```ts
+const results = []
+for (const block of response.output?.message?.content ?? []) {
+  if (block.toolUse) {
+    // Your function runs your tool and returns its result. A call to run_script is answered for you.
+    results.push(await shapeMode.handleToolUse(block.toolUse, (toolUse) => runMyTool(toolUse)))
+  }
+}
+messages.push(response.output.message, { role: "user", content: results })
+```
+
+A tool returns a list of blocks. A large `text` or `json` block is replaced by a `text` block that holds its schema. An `image`, a `video` or a `document` that holds its bytes is saved and replaced by its description.
+
+## Blocks you build yourself
+
+If you build the `toolResult` blocks yourself, pass them through `handleToolResult`. One with the `error` status is left alone.
+
+## Things to know
+
+- When your function throws, the error is yours to handle: nothing is caught.
+- Results are saved under the id of the tool call: `tool-results/<id>`, and `tool-results/<id>/1`, `/2` and so on for several files.
+- One instance keeps all its files together. To serve several conversations from one store, use `shapeMode.scope(conversationId)`. See [Scopes](/docs/scopes/).
+
+## Next
+
+- [Configuration](/docs/configuration/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

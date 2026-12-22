@@ -1,0 +1,75 @@
+---
+title: OpenAI Agents SDK
+description: Add shapemode to an agent of the OpenAI Agents SDK, by wrapping your tools.
+---
+
+:::caution[Alpha]
+This adapter is tested with fakes only, not yet against the real API.
+:::
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to the Agents SDK:
+
+```bash
+pnpm add shapemode @openai/agents
+```
+
+## Import the wrapper
+
+`shapeModeTools` is in `shapemode/openai-agents`.
+
+```ts
+import { shapeModeTools } from "shapemode/openai-agents"
+```
+
+## Wrap your tools
+
+Pass your tools through `shapeModeTools`. It gives them back, plus the `run_script` tool.
+
+```ts {6}
+import { Agent, run } from "@openai/agents"
+
+const agent = new Agent({
+  name: "Billing",
+  instructions: "You answer questions about invoices.",
+  tools: shapeModeTools([searchInvoices, listCustomers]),
+})
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/configuration/). `shapeModeTools` takes them as a second argument, or a `ShapeMode`.
+
+## Run your agent
+
+Run your agent as you did before. The SDK runs the loop: a function tool that returns a large result gives its schema instead.
+
+```ts
+const result = await run(agent, "How many invoices are open?")
+```
+
+A tool returns text, any value (the SDK sends it as JSON), or blocks (`text`, `image`, `file`). An image or a file that holds its content is saved and replaced by its description.
+
+## Tools that are left as they are
+
+- **Hosted tools** (web search, file search): they run at OpenAI, and their results never come back to your code.
+- **A tool with an `outputSchema`**: a schema in place of its result would not match it.
+- **The tools of `mcpServers`**: the agent loads them itself. To shape them, load them and pass them to `shapeModeTools`.
+
+## Conversations
+
+To keep conversations apart in one store, give each its [scope](/docs/scopes/):
+
+```ts
+shapeModeTools(tools, shapeMode.scope(conversationId))
+```
+
+## Next
+
+- [Configuration](/docs/configuration/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

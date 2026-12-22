@@ -6,7 +6,7 @@ prev:
   label: Recipes
 ---
 
-The core has no framework dependency. The [LangChain middleware](/docs/langchain/) is built on it, and so is anything you write for another framework.
+The core has no framework dependency. Every [framework adapter](/docs/quick-start/) is built on it, and so is anything you write for another framework.
 
 ```bash
 pnpm add shapemode
@@ -19,9 +19,8 @@ const shapeMode = new ShapeMode()
 
 // After each tool call that returns text. The id names the file: a tool call id does well.
 const outcome = await shapeMode.handleToolResult(id, toolResultText)
-// outcome.content is what the model should receive.
-// outcome.shaped says whether it is the schema or the original result,
-// and outcome.reason says why when it is the original.
+// When outcome.stored is true, outcome.content is what the model should receive in place of the result.
+// Otherwise, give the model the result as it is: outcome.reason says why it was left alone.
 
 // After each tool call that returns a file:
 const stored = await shapeMode.handleToolFile(id, { data: bytes, mimeType: "application/pdf" })
@@ -39,15 +38,15 @@ Use one `ShapeMode` instance per agent: the three methods must be called on the 
 
 ## `handleToolResult`
 
-It always resolves, and `content` is always the text to give to the model.
+It always resolves. When the result was stored, `content` is the text to give to the model in its place.
 
-| `shaped` | `reason`              | What happened                                                                        |
+| `stored` | `reason`              | What happened                                                                        |
 | -------- | --------------------- | ------------------------------------------------------------------------------------ |
-| `true`   |                       | The result was stored. The outcome also has `id`, `path` and `schema`.               |
+| `true`   |                       | The result was stored. The outcome has `content`, `id`, `path` and `schema`.         |
 | `false`  | `below_threshold`     | The result was small enough to be returned as it is.                                 |
 | `false`  | `not_object_or_array` | The result is not a JSON object or array.                                            |
 | `false`  | `schema_too_large`    | The schema would not have saved enough.                                              |
-| `false`  | `error`               | Something failed. The outcome has the `error`, and `content` is the original result. |
+| `false`  | `error`               | Something failed. The outcome has the `error`. Give the model the original result.   |
 
 ## `handleToolFile`
 

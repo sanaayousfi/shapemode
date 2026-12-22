@@ -33,7 +33,7 @@ After each tool call that returns text, pass the text to `handleToolResult`. The
 const outcome = await shapeMode.handleToolResult(id, toolResultText)
 ```
 
-Give `outcome.content` to the model in place of the result. It is the schema when the result is large JSON, and the original result otherwise.
+When `outcome.stored` is true, give `outcome.content` to the model in place of the result: it holds the schema. Otherwise, give it the result as the tool returned it.
 
 ## Handle files
 

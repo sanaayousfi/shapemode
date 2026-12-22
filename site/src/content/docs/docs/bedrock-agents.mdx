@@ -1,0 +1,105 @@
+---
+title: Bedrock Agents
+description: Add shapemode to a Bedrock agent, through return of control.
+---
+
+:::caution[Alpha]
+This adapter is tested with fakes only, not yet against the real API.
+:::
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to the Bedrock agent runtime client:
+
+```bash
+pnpm add shapemode @aws-sdk/client-bedrock-agent-runtime
+```
+
+## How it fits
+
+A Bedrock agent runs its own loop, at AWS. shapemode can only see the tool calls the agent hands back to your code, which is called return of control. What a Lambda function returns goes straight to the agent.
+
+## Create the adapter
+
+`BedrockAgentsShapeMode` gives you an action group that holds the `run_script` function, set to return control, and answers what the agent hands back.
+
+```ts
+import { BedrockAgentsShapeMode } from "shapemode/bedrock-agents"
+
+// One scope per session: each conversation has its own files.
+const shapeMode = new BedrockAgentsShapeMode().scope(sessionId)
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/configuration/).
+
+## Write the loop
+
+Here is a whole loop with an inline agent. `runMyTool` is your code: it runs one of your tools and returns its result as text.
+
+```ts
+import { BedrockAgentRuntimeClient, InvokeInlineAgentCommand } from "@aws-sdk/client-bedrock-agent-runtime"
+
+const client = new BedrockAgentRuntimeClient()
+let inputText: string | undefined = "How many invoices are open?"
+let sessionState = undefined
+
+while (true) {
+  const response = await client.send(
+    new InvokeInlineAgentCommand({
+      sessionId,
+      foundationModel,
+      instruction: `${instruction}\n\n${shapeMode.instructions}`,
+      actionGroups: [...actionGroups, shapeMode.actionGroup],
+      inputText,
+      inlineSessionState: sessionState,
+    }),
+  )
+
+  let returnControl
+  for await (const event of response.completion ?? []) {
+    if (event.chunk?.bytes) {
+      process.stdout.write(new TextDecoder().decode(event.chunk.bytes))
+    }
+    returnControl ??= event.returnControl
+  }
+
+  // The agent handed nothing back: it has answered.
+  if (!returnControl) {
+    break
+  }
+
+  // A call to one of your tools is given to your function, and its result goes through shapemode.
+  // A call to run_script is answered for you: your function is not called.
+  sessionState = await shapeMode.handleReturnControl(returnControl, (input) => runMyTool(input))
+  inputText = undefined
+}
+```
+
+Three lines are shapemode's:
+
+- `shapeMode.instructions` is added to the instruction of the agent.
+- `shapeMode.actionGroup` is added to its action groups.
+- `shapeMode.handleReturnControl` answers what the agent hands back.
+
+## With an agent you created
+
+With `InvokeAgentCommand`, add an action group with the fields of `shapeMode.actionGroup` to your agent, and send the results back in `sessionState`.
+
+## Things to know
+
+- **The instructions.** Bedrock limits the description of a function, so the `run_script` function only holds the start of how to write a script. The whole of it is in `shapeMode.instructions`.
+- **File names.** A call has no id of its own. A result is saved under the id of the invocation, `tool-results/<invocation id>`, followed by its position when the agent hands back several calls: `tool-results/<invocation id>-2`.
+- **What your function returns.** A text, or the whole result as Bedrock takes it (`{ functionResult }` or `{ apiResult }`) when you need to set more than its text. A result with a `responseState` reports a failure: it is left alone.
+- **Images.** Only text bodies are looked at. Images in a result stay as they are.
+- **Errors.** When your function throws, the error is yours to handle: nothing is caught.
+
+## Next
+
+- [Configuration](/docs/configuration/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

@@ -1,0 +1,79 @@
+---
+title: Anthropic SDK
+description: Add shapemode to a tool loop written with the Anthropic SDK.
+---
+
+:::caution[Alpha]
+This adapter is tested with fakes only, not yet against the real API.
+:::
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to the Anthropic SDK:
+
+```bash
+pnpm add shapemode @anthropic-ai/sdk
+```
+
+## Create the adapter
+
+The Anthropic SDK has no agent: you write the loop that calls the model and runs the tools. `AnthropicShapeMode` gives you the `run_script` tool, and builds the block that answers each tool call.
+
+```ts
+import { AnthropicShapeMode } from "shapemode/anthropic"
+
+const shapeMode = new AnthropicShapeMode()
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/configuration/).
+
+## Add the script tool
+
+Add `shapeMode.tool` to your tools.
+
+```ts {5}
+const response = await client.messages.create({
+  model,
+  max_tokens: 4096,
+  messages,
+  tools: [...tools, shapeMode.tool],
+})
+```
+
+## Answer the tool calls
+
+Answer each `tool_use` block with `handleToolUse`. `runMyTool` is your code: it runs one of your tools and returns its result.
+
+```ts
+const results = []
+for (const block of response.content) {
+  if (block.type === "tool_use") {
+    // Your function runs your tool and returns its result. A call to run_script is answered for you.
+    results.push(await shapeMode.handleToolUse(block, (toolUse) => runMyTool(toolUse.name, toolUse.input)))
+  }
+}
+messages.push({ role: "assistant", content: response.content }, { role: "user", content: results })
+```
+
+A tool returns text, or a list of blocks: an `image` or a `document` that holds its content is saved and replaced by its description.
+
+## Blocks you build yourself
+
+If you build the `tool_result` blocks yourself, pass them through `handleToolResult`. One with `is_error` is left alone.
+
+## Things to know
+
+- When your function throws, the error is yours to handle: nothing is caught.
+- Results are saved under the id of the tool call: `tool-results/<id>`, and `tool-results/<id>/1`, `/2` and so on for several files.
+- One instance keeps all its files together. To serve several conversations from one store, use `shapeMode.scope(conversationId)`. See [Scopes](/docs/scopes/).
+
+## Next
+
+- [Configuration](/docs/configuration/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

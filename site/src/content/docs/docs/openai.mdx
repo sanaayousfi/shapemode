@@ -1,0 +1,113 @@
+---
+title: OpenAI SDK
+description: Add shapemode to a tool loop written with the OpenAI SDK.
+---
+
+:::caution[Alpha]
+This adapter is tested with fakes only, not yet against the real API.
+:::
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to the OpenAI SDK:
+
+```bash
+pnpm add shapemode openai
+```
+
+## Create the adapter
+
+The OpenAI SDK has no agent: you write the loop that calls the model and runs the tools. `OpenAIShapeMode` gives you the `run_script` tool, and builds the message that answers each tool call.
+
+```ts
+import OpenAI from "openai"
+import { OpenAIShapeMode } from "shapemode/openai"
+
+const client = new OpenAI()
+const shapeMode = new OpenAIShapeMode()
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/configuration/).
+
+## With Chat Completions
+
+Add `shapeMode.chatTool` to your tools, and answer each tool call with `handleToolCall`. `runMyTool` is your code: it runs one of your tools and returns its result as text.
+
+```ts
+const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+  { role: "user", content: "How many invoices are open?" },
+]
+
+while (true) {
+  const completion = await client.chat.completions.create({
+    model,
+    messages,
+    tools: [...tools, shapeMode.chatTool],
+  })
+
+  const message = completion.choices[0].message
+  messages.push(message)
+
+  // No tool call: the model has answered.
+  if (!message.tool_calls?.length) {
+    console.log(message.content)
+    break
+  }
+
+  for (const toolCall of message.tool_calls) {
+    // A call to one of your tools is given to your function, and its result goes through shapemode.
+    // A call to run_script is answered for you: your function is not called.
+    messages.push(await shapeMode.handleToolCall(toolCall, (call) => runMyTool(call)))
+  }
+}
+```
+
+## With the Responses API
+
+Add `shapeMode.responsesTool` to your tools, and answer each call with `handleFunctionCall`.
+
+```ts
+const input: OpenAI.Responses.ResponseInput = [{ role: "user", content: "How many invoices are open?" }]
+
+while (true) {
+  const response = await client.responses.create({
+    model,
+    input,
+    tools: [...tools, shapeMode.responsesTool],
+  })
+  input.push(...response.output)
+
+  const calls = response.output.filter((item) => item.type === "function_call")
+  if (calls.length === 0) {
+    console.log(response.output_text)
+    break
+  }
+
+  for (const call of calls) {
+    input.push(await shapeMode.handleFunctionCall(call, (functionCall) => runMyTool(functionCall)))
+  }
+}
+```
+
+There, a tool can also answer with files (`input_image`, `input_file`, holding a `data:` URL): they are saved and replaced by their description.
+
+## Messages you build yourself
+
+If you build the messages yourself, pass them through `handleToolMessage` or `handleFunctionCallOutput`.
+
+## Things to know
+
+- When your function throws, the error is yours to handle: nothing is caught.
+- Results are saved under the id of the tool call: `tool-results/<id>`, and `tool-results/<id>/1`, `/2` and so on for several files.
+- One instance keeps all its files together. To serve several conversations from one store, use `shapeMode.scope(conversationId)`. See [Scopes](/docs/scopes/).
+
+## Next
+
+- [Configuration](/docs/configuration/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.

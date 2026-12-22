@@ -17,20 +17,24 @@ const agent = createAgent({
   middleware: [shapeModeMiddleware()],
 })`
 
-/**
- * There is no adapter for these SDKs yet, so their tabs show what works today: the core, called from a tool loop.
- */
-const core = (sdk: string): string => `// An adapter for the ${sdk} SDK is coming soon.
-// Until then, call the core from your tool loop.
-import { ShapeMode } from "shapemode"
+const openai = `import { Agent } from "@openai/agents"
+import { shapeModeTools } from "shapemode/openai-agents"
 
-const shapeMode = new ShapeMode()
+const agent = new Agent({
+  name: "Billing",
+  instructions: "You answer questions about invoices.",
+  tools: shapeModeTools([searchInvoices, listCustomers]),
+})`
 
-// content is what the model should receive.
-const { content } = await shapeMode.handleToolResult(
-  toolCall.id,
-  toolResultText,
-)`
+const anthropic = `import { query } from "@anthropic-ai/claude-agent-sdk"
+import { ClaudeAgentShapeMode } from "shapemode/claude-agent-sdk"
+
+const shapeMode = new ClaudeAgentShapeMode()
+
+const messages = query({
+  prompt,
+  options: shapeMode.options({ mcpServers: { billing } }),
+})`
 ---
 
 <div class="sm-hero-frame not-content">
@@ -60,15 +64,15 @@ const { content } = await shapeMode.handleToolResult(
         </p>
       </TabItem>
       <TabItem label="OpenAI">
-        <Code code={core("OpenAI")} lang="ts" frame="none" />
+        <Code code={openai} lang="ts" frame="none" mark={7} />
         <p class="note">
-          <code>pnpm add shapemode</code>
+          <code>pnpm add shapemode @openai/agents</code>
         </p>
       </TabItem>
       <TabItem label="Anthropic">
-        <Code code={core("Anthropic")} lang="ts" frame="none" />
+        <Code code={anthropic} lang="ts" frame="none" mark={8} />
         <p class="note">
-          <code>pnpm add shapemode</code>
+          <code>pnpm add shapemode @anthropic-ai/claude-agent-sdk</code>
         </p>
       </TabItem>
     </Tabs>

@@ -24,12 +24,13 @@ description: What shapemode does not do today, and what is planned.
 - Node-like `fs`: encodings, `Buffer`, `createReadStream` for files too large to load
 - Files in the formats of Anthropic and OpenAI, read by code shared between adapters
 - Script logs and error line returned to the model
+- Adapters for the Vercel AI SDK, the OpenAI SDK and Agents SDK, the Anthropic SDK and Claude Agent SDK, AWS Bedrock and Bedrock Agents, in alpha
 
 ### Planned
 
 - Preview of long strings next to the schema
 - Counts, enums and samples in the schema
-- Adapters for the Anthropic and OpenAI SDKs
+- Take these adapters out of alpha: an integration test against the real API for each, the examples run, the peer dependency ranges checked
 - File lifetime: expiry, size bound, one scope per conversation. Later, the agent may decide what to keep
 - Options validation
 - `onError` hook: today the LangChain middleware falls back to the original result without telling anyone, even when the file system is down

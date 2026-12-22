@@ -1,9 +1,6 @@
 ---
 title: Configuration
 description: Every option of shapemode, with its default.
-prev:
-  link: /docs/langchain/
-  label: LangChain
 subtitle: shapemode works out of the box, with no configuration. You can override any of its defaults with the options below.
 ---
 

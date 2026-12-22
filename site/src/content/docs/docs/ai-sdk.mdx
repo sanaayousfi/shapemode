@@ -1,0 +1,70 @@
+---
+title: Vercel AI SDK
+description: Add shapemode to the Vercel AI SDK, by wrapping your tools.
+---
+
+:::caution[Alpha]
+This adapter is tested with fakes only, not yet against the real API.
+:::
+
+## Node.js
+
+Make sure you're on Node version 20 or later.
+
+## Install
+
+Install shapemode next to the AI SDK:
+
+```bash
+pnpm add shapemode ai
+```
+
+## Import the wrapper
+
+`shapeModeTools` is in `shapemode/ai-sdk`.
+
+```ts
+import { shapeModeTools } from "shapemode/ai-sdk"
+```
+
+## Wrap your tools
+
+Pass your tools through `shapeModeTools`. It gives them back, plus the `run_script` tool.
+
+```ts {5}
+import { generateText, isStepCount } from "ai"
+
+const result = await generateText({
+  model,
+  tools: shapeModeTools({ searchInvoices, listCustomers }),
+  stopWhen: isStepCount(10),
+  prompt: "How many invoices are open?",
+})
+```
+
+You don't need to pass any configuration, but check out the [options](/docs/configuration/). `shapeModeTools` takes them as a second argument, or a `ShapeMode`.
+
+## What your code still gets
+
+shapemode works through `toModelOutput`, which decides what the model receives for a tool result. The model gets the schema, and your code still gets what the tool returned, whole: in `toolResults`, in the stream and in the UI.
+
+A tool that has its own `toModelOutput` keeps it: shapemode looks at what it gives, text, JSON or a list of parts with files.
+
+## Messages built later
+
+The AI SDK calls `toModelOutput` each time it builds messages for the model, with `convertToModelMessages` as well. Pass it the same tools, and use a [file system](/docs/file-system/) that lasts as long as the conversation.
+
+## Conversations
+
+To keep conversations apart in one store, give each its [scope](/docs/scopes/):
+
+```ts
+shapeModeTools(tools, shapeMode.scope(chatId))
+```
+
+## Next
+
+- [Configuration](/docs/configuration/): what you can configure.
+- [File system](/docs/file-system/): where the files are kept.
+- [Code sandbox](/docs/sandbox/): how scripts are run.
+- [Features](/docs/features/): what a script can call.
